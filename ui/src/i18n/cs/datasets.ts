@@ -1,0 +1,71 @@
+// Czech text of the dataset screen: import, validation gates and the read-only data browser.
+export const datasets = {
+  title: 'Datasety',
+
+  // Import panel
+  importTitle: 'Import datasetu',
+  // The format identifier is rendered between the two parts.
+  dropHintBefore: 'Přetáhněte sem ZIP s datasetem ',
+  dropHintAfter: ', nebo vyberte soubor. Soubory musí být přímo v kořeni archivu.',
+  chooseZip: 'Vybrat ZIP',
+  chooseDirectory: 'Vybrat adresář',
+  importLocked: 'Import je neaktivní, dokud běží plánování. Nejdřív běh dokončete nebo zastavte.',
+  mockResponse: 'Odpověď demo režimu',
+  mockHelp: 'Demo režim obsah nahraného souboru nečte. Vrátí ukázkový dataset podle této volby.',
+  loadSample: 'Načíst ukázkový dataset',
+  importFailed: (error: string) => `Import se nepodařilo odeslat: ${error} Zkuste to znovu.`,
+
+  // Validation panel
+  validationTitle: (fileName: string) => `Validace importu: ${fileName}`,
+  diagnosticReport: 'Diagnostický report',
+  rejected: (activeDataset: string) => `Plánování nad tímto importem nelze spustit. ${activeDataset} Opravte vstup mimo aplikaci a importujte znovu.`,
+  previousStaysActive: (name: string, revision: number) => `Aktivní zůstává předchozí dataset ${name}, revize ${revision}.`,
+  noneActive: 'Žádný dataset není aktivní.',
+  accepted: 'Dataset je aktivní.',
+  inProgress: 'Přenos sám není potvrzením úspěšného importu. Počkejte na výsledek validace.',
+  issueColumns: { severity: 'Závažnost', message: 'Zpráva', code: 'Kód', file: 'Soubor', pointer: 'JSON Pointer', entityId: 'ID entity' },
+
+  // Active dataset panel
+  noDataset: (mock: boolean) => `Zatím není aktivní žádný dataset. Importujte ZIP${mock ? ' nebo načtěte ukázkový dataset' : ''}.`,
+  activeTitle: 'Aktivní dataset',
+  continueToPlanning: 'Pokračovat k plánování',
+  name: 'Název',
+  datasetId: 'ID datasetu',
+  revision: 'Revize',
+  formatVersion: 'Verze formátu',
+  academicPeriod: 'Akademické období',
+  declaredDataKind: 'Deklarovaný původ dat (neověřeno)',
+  manifestHash: 'Hash manifestu (SHA-256)',
+  solvability: 'Řešitelnost',
+  existingSchedule: 'Existující rozvrh',
+  existingSummary: (assigned: number, unassigned: number, locked: number) => `${assigned} přiřazených, ${unassigned} nepřiřazených, ${locked} zamčených`,
+  noExistingSchedule: 'Dataset ho neobsahuje',
+  existingPreviewTitle: 'Existující rozvrh (náhled)',
+
+  // Data browser
+  browserTitle: 'Procházení dat (jen pro čtení)',
+  entityType: 'Typ',
+  entityKinds: { components: 'Komponenty', sections: 'Sekce', groups: 'Skupiny', rooms: 'Místnosti', teachers: 'Učitelé' },
+  searchLabel: 'Hledat podle názvu, ID, vlastníka, učitele, skupiny nebo budovy',
+  noSearchMatch: 'Hledání neodpovídá žádný záznam. Zkuste kratší výraz.',
+  columns: {
+    id: 'ID',
+    component: 'Komponenta',
+    section: 'Sekce',
+    enrolled: 'Zapsaní studenti',
+    allowedRooms: 'Povolené místnosti',
+    name: 'Název',
+    students: 'Studenti',
+    building: 'Budova',
+    capacity: 'Kapacita',
+    teacherName: 'Jméno nebo pseudonym',
+  },
+  noRoomRestriction: 'bez omezení',
+  activityMissing: 'aktivita neuvedena',
+  ownerAndBlocks: (ownerAgentId: string, blocks: number) => `vlastník ${ownerAgentId}, počet bloků ${blocks}`,
+  owner: 'Vlastník',
+  teachers: 'Učitelé',
+  blockCount: 'Počet bloků',
+  groupMemberships: 'Členství skupin (priorita platí pro vztah ke skupině)',
+  sectionsEnrolled: 'Sekce a zapsaní studenti',
+};
