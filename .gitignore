@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Build
+dist/
+dist-ssr/
+*.tsbuildinfo
+
+# Test and tool output
+coverage/
+.vite/
+playwright-report/
+test-results/
+.playwright-mcp/
+
+# Environment and secrets (the .env.example template is committed)
+.env
+.env.*
+!.env.example
+*.local
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
