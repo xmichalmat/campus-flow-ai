@@ -15,3 +15,5 @@ The separate `campus-flow-ai/ui` checkout uses the mock implementation of `Api`.
 | Hybrid authorization | POST /imports/{id}/local-simulation-grant and /local-simulation-grant/revoke | Verified stored snapshot and authenticated decision-maker |
 | Syllabus preparation | POST /preparation/bulk and /preparation/bulk/{id}/build | Standalone parser, explicit profile, canonical import and separate feasibility |
 | Supplementary download | GET /preparation/bulk/{id}/supplementary and /supplementary/{name} | Current checksum-verified generation |
+| Conflict recovery and advisory work | GET /runs/{id}/cases/{case} and POST /runs/{id}/cases/{case}/work | Signed scope evidence, bounded round authorization, independent validation and exact consent |
+| Manual review scope | POST /runs/{id}/cases/{case}/work with EXCLUDE_FOR_MANUAL_WORK and GET /runs/{child}/result or /export | Read-only child with original denominator and signed provenance |

@@ -70,6 +70,7 @@ def archive_bytes(path):
 
 class Script:
     def call(self, *, model_spec, stage, observation, **kwargs):
+        assert kwargs["allow_external_synthetic"] is False
         if stage=="ADVISORY_PANEL":
             candidate=observation["choices"][0]
             ref=next(key for key,fact in observation["facts"].items() if fact["candidate"]==candidate)
@@ -141,6 +142,15 @@ def test_real_solver_case_panel_manual_scope_and_idempotency(tmp_path):
         attempt,_=work(c,path,auth,"EXCLUDE_FOR_MANUAL_WORK","protected",reference_id=disabled["proposal_id"],
                        event_ids=disabled["events"],reason="Scoped test",confirmed=True)
         assert job(c,attempt,auth)["outcome"]=="EXCLUSION_NOT_ELIGIBLE"
+        assigned = next(x for x in packet["exclusions"] if x["eligible"] and x["assigned_events"])
+        assigned_edit,_=work(c,path,auth,"EXCLUDE_FOR_MANUAL_WORK","assigned-flexible",reference_id=assigned["proposal_id"],
+                            event_ids=assigned["events"],reason="Independent test of assigned flexible activity",confirmed=True)
+        assigned_receipt=job(c,assigned_edit,auth)
+        assert assigned_receipt["outcome"]=="SCOPED_REVIEW"
+        exported=c.get(API+"/runs/"+assigned_receipt["child_run_id"]+"/result",headers=auth).json()
+        assert not exported["validation"]["complete"]
+        assert set(assigned["assigned_events"])<=set(exported["validation"]["missing"])
+        assert c.get(run+"/schedule",headers=auth).json()["assignments"]==before["assignments"]
         candidate=packet["candidates"][0]
         approved,body=work(c,path,auth,"APPLY_CANDIDATE","apply",reference_id=candidate["candidate_id"],confirmed=True)
         expected=job(c,approved,auth); assert expected["outcome"]=="COMMITTED"
@@ -226,3 +236,33 @@ def test_panel_vote_majority_dissent_duplicate_and_stale():
     assert consensus([vote("ACADEMIC","a"),vote("ACADEMIC","a"),vote("IMPACT","stale")],allowed)["status"]=="NO_CONSENSUS"
     with pytest.raises(ValueError):
         strict_json('{"candidate_id":"a","candidate_id":"b"}')
+
+
+def test_scope_veto_and_round_restart_share_the_signed_allowance(tmp_path):
+    p=load(validate(physical_fixture(tmp_path/"catalog")).snapshot)
+    agents=HostPolicy(p.snapshot.fingerprint,PURPOSE,"synthetic",veto=frozenset({"owner:Target"})).actors(p)
+    cfg=Config(seconds=120,operations=24)
+    vetoed=InteractiveRuntime(p,agents,config=cfg,mode="replan",run_id="vetoed")
+    line=next(key for key,entry in vetoed.s["lines"].items() if entry["actor"]=="owner:Target")
+    assert "SCOPE_DENIED" in CaseWork(vetoed,line).exclusion("event:AIMP:1")["blockers"]
+    assert "IMMUTABLE_OR_PROTECTED" in CaseWork(vetoed,line).exclusion("event:LOCKONE:1")["blockers"]
+
+    allowed=HostPolicy(p.snapshot.fingerprint,PURPOSE,"synthetic").actors(p)
+    rt=InteractiveRuntime(p,allowed,config=cfg,mode="replan",run_id="approval")
+    rt.s["lines"][line]["failures"]=5
+    work_case=CaseWork(rt,line)
+    packet=work_case.diagnose()
+    plan=packet["next_round"]
+    assert plan
+    # Cooperative stop exactly after the signed grant, before its first native reservation.
+    rt.stop=lambda:"PAUSED" if rt.s["recovery_rounds"] else None
+    outcome=work_case.round(plan["plan_id"],{"request_id":"first","actor":"local-decision_maker"})
+    assert outcome["status"]=="PAUSED"
+    prior=rt.s["operations"]
+    active=rt.s["recovery_rounds"][0]
+    assert active["failures"]==0 and active["status"]=="OPEN"
+    resumed=InteractiveRuntime(p,allowed,config=cfg,mode="replan",run_id="approval",checkpoint=deepcopy(rt.s))
+    assert resumed.s["operations"]==prior
+    answer=CaseWork(resumed,line).round(active["round_id"],{"request_id":"resume","actor":"local-decision_maker"},continuation=True)
+    assert answer["round_id"]==active["round_id"] and len(resumed.s["recovery_rounds"])==1
+    assert resumed.s["lines"][line]["failures"]==5 and resumed.s["operations"]>prior

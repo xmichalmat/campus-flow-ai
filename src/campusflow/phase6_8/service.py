@@ -16,7 +16,7 @@ from campusflow.phase6_4.service import Backend, VERSION as CHECKPOINT_ENVELOPE,
 from campusflow.phase6_4.solver import Result, solve
 from campusflow.phase6_5.policy import PURPOSE
 
-from .casework import CaseWork, CaseWorkError, authorization, case_rows, members_for, base_failures
+from .casework import CaseWork, CaseWorkError, authorization, case_pending, case_rows, exhausted_handoff
 from .engine import POLICY, Config, assignments, digest
 from .panel import run_panel
 from .interactive import InteractiveRuntime
@@ -112,8 +112,7 @@ class HybridBackend(Backend):
                 raise ValueError("execution of legacy checkpoint requires its original application version")
             if run_id in self.active or r["status"] not in {"READY","RUNNING","PAUSED","HUMAN_HANDOFF"}:
                 raise ValueError("run not executable")
-            if r.get("runtime") and (r["status"]=="HUMAN_HANDOFF" or r.get("case_work")) and any(
-                    base_failures(r["runtime"],members_for(r["runtime"],c["lineage"]))>=5 for c in r.get("cases",[])):
+            if exhausted_handoff(r):
                 raise CaseWorkError("RECOVERY_ROUND_AUTHORIZATION_REQUIRED")
             p=self._problem(r["dataset"])
             self.active.add(run_id)
@@ -153,7 +152,7 @@ class HybridBackend(Backend):
             row = self._read(run_id)
             if row["source"]!=self.source:
                 raise CaseWorkError("LEGACY_CHECKPOINT_READ_ONLY")
-            if (row["status"]!="HUMAN_HANDOFF" or run_id in self.active or
+            if (not case_pending(row) or run_id in self.active or
                     case_id not in {c["lineage"] for c in row.get("cases",[])}):
                 raise CaseWorkError("CASE_NOT_PENDING")
             p = self._problem(row["dataset"])
@@ -293,8 +292,7 @@ class HybridBackend(Backend):
                 raise CaseWorkError("LEGACY_CHECKPOINT_READ_ONLY")
             if action not in {"DEFER","ABORT","RESUME"}:
                 raise ValueError("unsupported human decision")
-            if action=="RESUME" and any(base_failures(row["runtime"],members_for(row["runtime"],case["lineage"]))>=5
-                                       for case in row["cases"]):
+            if action=="RESUME" and exhausted_handoff(row):
                 raise CaseWorkError("RECOVERY_ROUND_AUTHORIZATION_REQUIRED")
             if action in {"DEFER","ABORT"}:
                 row["status"]="PAUSED" if action=="DEFER" else "CANCELLED"

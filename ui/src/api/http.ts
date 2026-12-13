@@ -267,7 +267,8 @@ async function complete(job: Job, polls = 120) {
   for (let i = 0; i < polls; i++) {
     if (job.state === 'COMPLETED') return job;
     if (!['ACCEPTED', 'RUNNING', 'PENDING'].includes(job.state)) {
-      throw new ApiError(job.outcome ?? job.state, 'Backend akci neprovedl.');
+      const code=job.outcome ?? job.state;
+      throw new ApiError(code, requestReasons[code] ?? 'Backend akci neprovedl.');
     }
     await pause(500);
     job = await json<Job>(`/jobs/${id(job.job_id)}`);

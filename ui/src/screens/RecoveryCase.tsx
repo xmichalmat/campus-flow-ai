@@ -172,8 +172,8 @@ export function RecoveryCase({ dossier, dataset, onRefresh, disconnected }: {
             onClick={()=>void send(picked.action,picked.ref,picked.events)}>Potvrdit vybranou akci</button>
           <button className="btn" type="button" onClick={()=>{setPicked(null);setConfirmed(false);}}>Zrušit výběr</button>
         </> : <>
-          <button className="btn" type="button" disabled={locked || !confirmed} onClick={()=>void change('DEFER')}>Odložit případ</button>
-          <button className="btn" type="button" disabled={locked || !confirmed} onClick={()=>void change('ABORT')}>Ukončit běh</button>
+          {dossier.allowed_actions.some(a=>a.action==='DEFER') && <button className="btn" type="button" disabled={locked || !confirmed} onClick={()=>void change('DEFER')}>Odložit případ</button>}
+          {dossier.allowed_actions.some(a=>a.action==='ABORT') && <button className="btn" type="button" disabled={locked || !confirmed} onClick={()=>void change('ABORT')}>Ukončit běh</button>}
         </>}
       </div>
     </Panel>}

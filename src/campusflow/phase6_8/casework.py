@@ -27,6 +27,20 @@ def same_board(row, revision, board_hash):
     return row and (row["revision"], row["board_hash"]) == (revision, board_hash)
 
 
+def case_pending(row):
+    decisions = row.get("human_actions", [])
+    return row["status"]=="HUMAN_HANDOFF" or bool(row["status"]=="PAUSED" and row.get("cases")
+        and decisions and decisions[-1]["action"]=="DEFER")
+
+
+def exhausted_handoff(row):
+    state = row.get("runtime")
+    return state and case_pending(row) and any(
+        base_failures(state,members_for(state,case["lineage"]))>=ROUND_LIMIT
+        or any(item["status"]=="OPEN" for item in rounds_for(state,members_for(state,case["lineage"])))
+        for case in row.get("cases",[]))
+
+
 def members_for(state, lineage):
     return next((tuple(ids) for ids in state.get("lineage_groups", {}).values() if lineage in ids), (lineage,))
 

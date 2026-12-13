@@ -3,11 +3,12 @@
 import { ArrowRight, CalendarBlank } from '@phosphor-icons/react';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
+import { go } from '../App';
 import { TERMINAL, type Dataset, type Id, type Mode, type RunEvent, type RunResult, type RunSnapshot, type RunStatus } from '../api/types';
 import { ScheduleDiff } from '../components/ScheduleDiff';
 import { Badge, Dl, Notice, Panel, TableScroll, val } from '../components/ui';
 import { label, t } from '../i18n';
-import { errorText, useStore } from '../store';
+import { connect, errorText, isActive, useStore } from '../store';
 import { Timeline } from './MonitorScreen';
 
 export function HistoryScreen({ initialRunId }: { initialRunId?: Id }) {
@@ -187,6 +188,11 @@ export function HistoryScreen({ initialRunId }: { initialRunId?: Id }) {
                         >
                           Log a detail
                         </button>
+                        {r.status==='WAITING_FOR_HUMAN' && <button type="button" className="btn"
+                          disabled={isActive(s.run) && s.run?.run_id!==r.run_id}
+                          onClick={() => void connect(r.run_id).then(() => go('planning'), e => setError(errorText(e)))}>
+                          Otevřít čekající běh
+                        </button>}
                         {TERMINAL.includes(r.status) && (
                           <a className="btn" href={`#/result/${encodeURIComponent(r.run_id)}`}>
                             Výsledek <ArrowRight size={14} aria-hidden />

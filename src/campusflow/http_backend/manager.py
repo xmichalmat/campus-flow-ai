@@ -22,7 +22,7 @@ from campusflow.phase6_4.service import Checkpoints, Principal, export
 from campusflow.phase6_4.solver import Result
 from campusflow.phase6_5.policy import PURPOSE, HostPolicy
 from campusflow.phase6_6.transport import CampaignLedger, ModelSpec, Phase66Router
-from campusflow.phase6_8.casework import CaseWorkError, members_for, rounds_for, same_board, visible_packet
+from campusflow.phase6_8.casework import CaseWorkError, case_pending, exhausted_handoff, members_for, rounds_for, same_board, visible_packet
 from campusflow.phase6_8.engine import POLICY, Config
 from campusflow.phase6_8.service import HybridBackend, NOTICE
 
@@ -632,6 +632,8 @@ class Manager:
                 self.ensure_idle()
                 if row["mode"]=="validate_existing" or view["raw_status"] not in {"PAUSED","INTERRUPTED"}:
                     raise APIError(409,"RUN_NOT_RESUMABLE")
+                if exhausted_handoff(row):
+                    raise APIError(409,"RECOVERY_ROUND_AUTHORIZATION_REQUIRED")
                 self.captured(entry)
                 identifier=self.admit(principal,route,req,body)
                 self.journal.set_run_recovery(rid,None)
@@ -661,7 +663,7 @@ class Manager:
         panel=runtime.get("case_panels",{}).get(group)
         round_summary=[{k:v for k,v in item.items() if k not in {"requests","authorization"}} for item in past]
         current_round=next((v for v in reversed(round_summary) if v["status"]=="OPEN" and v["board_hash"]==board_hash),None)
-        readonly=row["source"]!=self.facade.source or row["status"]!="HUMAN_HANDOFF"
+        readonly=row["source"]!=self.facade.source or not case_pending(row)
         events=[{k:e.get(k) for k in ("seq","stage","status","scope_size","source","revision","native","wall_s","round_id")}
                 for e in runtime.get("events",[]) if e.get("lineage") in members]
         termination=next((x.get("status") for x in reversed(events) if x["stage"]=="CASE_PENDING"),None)
@@ -669,7 +671,7 @@ class Manager:
                 "remaining_operations":max(0,row["config"]["operations"]-runtime.get("operations",0)),
                 "case_id":case_id,"run_id":rid,"seq":view["seq"],"revision":view["revision"],
                 "unassigned_event_ids":case["unassigned"],"failed_attempts":case["failed_attempts"],
-                "remaining_attempts":case["remaining_attempts"],"legal_actions":[] if readonly else ["DEFER","ABORT"],
+                "remaining_attempts":case["remaining_attempts"],"legal_actions":[] if readonly or row["status"]=="PAUSED" else ["DEFER","ABORT"],
                 "advisory_only":True,"board_hash":board_hash,"recovery_group":list(members),"round_history":round_summary,
                 "current_round":current_round,"evidence":visible_packet(packet) if current else None,
                 "evidence_stale":bool(packet and not current),"panel":panel if current and panel and panel["packet_id"]==packet["packet_id"] else None,
@@ -690,7 +692,7 @@ class Manager:
             detail=self.case(rid,case_id)
             if row["source"]!=self.facade.source:
                 raise APIError(409,"LEGACY_CHECKPOINT_READ_ONLY")
-            if view["raw_status"]!="HUMAN_HANDOFF" or detail["board_hash"]!=req.board_hash:
+            if not case_pending(row) or detail["board_hash"]!=req.board_hash:
                 raise APIError(409,"STALE_CASE_EVIDENCE")
             capture=self.captured(entry,verify_models=req.action=="ADVISE")
             self.activate_runtime(capture)
@@ -719,7 +721,7 @@ class Manager:
                 if row["source"]!=self.facade.source:
                     raise APIError(409,"LEGACY_CHECKPOINT_READ_ONLY")
                 if req.action=="RESUME":
-                    if any(item["failed_attempts"]>=5 for item in row["cases"]):
+                    if exhausted_handoff(row):
                         raise APIError(409,"RECOVERY_ROUND_AUTHORIZATION_REQUIRED")
                     self.captured(entry)
                 callback=lambda:self.facade.decision(principal,rid,case_id=case_id,action=req.action,

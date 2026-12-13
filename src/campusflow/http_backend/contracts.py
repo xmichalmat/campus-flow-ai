@@ -251,6 +251,124 @@ class Schedule(Strict):
     assignments: list[dict]
 
 
+class CasePlacement(Strict):
+    event_id: str
+    day: int
+    period: int
+    room_id: str
+
+
+class CaseChange(Strict):
+    event_id: str
+    before: CasePlacement | None
+    after: CasePlacement
+
+
+class CaseCandidate(Strict):
+    candidate_id: Fingerprint
+    kind: Literal["VERIFIED_COMPLETE", "VERIFIED_PARTIAL"]
+    board_hash: Fingerprint
+    revision: int
+    scope: list[str]
+    before_after: list[CaseChange]
+    newly_assigned: int
+    remaining: int
+    moves: int
+    students: int
+    teachers: int
+    priority_counts: dict[str, int]
+    ects: float | None
+    gap_delta: int
+    travel_delta: int
+    owner_moves: dict[str, int]
+    required_owners: list[str]
+    consent: Literal["PENDING_EXACT_APPROVALS"]
+    hard_violations: int
+    solver_status: str
+    source: Fingerprint
+    native_calls: int
+    elapsed_seconds: float
+    assignment_hash: Fingerprint
+    executable: bool
+
+
+class CaseEvidenceEvent(Strict):
+    event_id: str
+    name: str
+    section: str
+    owner: str
+    students: int
+    teachers: int
+    placements: int
+    locked: bool
+    rules: list[str] | None = None
+
+
+class CaseProposal(Strict):
+    proposal_id: Fingerprint
+    events: list[str]
+    section: str
+    name: str
+    owner: str
+    assigned_events: list[str]
+    students: int
+    teachers: int
+    original_total: int
+    active_total: int
+    assigned: int
+    remaining_active: list[str]
+    required_manual: int
+    active_valid: bool
+    required_owners: list[str]
+    eligible: bool
+    blockers: list[str]
+    ects: float | None
+
+
+class CaseProbe(Strict):
+    status: str
+    revision: int
+    board_hash: Fingerprint
+    scope: list[str]
+    avoid: list[list[int]]
+    solver_limit: float
+    native: int | None
+    elapsed_seconds: float | None
+
+
+class RecoveryScope(Strict):
+    scope: list[str]
+    avoid: list[list[int]]
+    seconds: float
+
+
+class RecoveryPlan(Strict):
+    plan_id: Fingerprint
+    allowance: Literal[5]
+    scopes: list[RecoveryScope]
+
+
+class CaseEvidence(Strict):
+    packet_id: Fingerprint
+    status: str
+    group: Fingerprint
+    members: list[str]
+    revision: int
+    board_hash: Fingerprint
+    round_count: int
+    targets: list[CaseEvidenceEvent]
+    blockers: list[CaseEvidenceEvent]
+    parties: list[str]
+    attempts: list[CaseProbe]
+    candidates: list[CaseCandidate]
+    exclusions: list[CaseProposal]
+    next_round: RecoveryPlan | None
+    global_budget: dict
+    rounds: list[dict]
+    scope_limit: dict
+    outcome: str
+
+
 class Case(Strict):
     case_id: str
     run_id: Id
@@ -268,7 +386,7 @@ class Case(Strict):
     recovery_group: list[str] = Field(default_factory=list)
     round_history: list[dict] = Field(default_factory=list)
     current_round: dict | None = None
-    evidence: dict | None = None
+    evidence: CaseEvidence | None = None
     evidence_stale: bool = False
     panel: dict | None = None
     global_budget: dict = Field(default_factory=dict)

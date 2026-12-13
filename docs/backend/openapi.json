@@ -255,13 +255,50 @@
             "title": "Advisory Only",
             "type": "boolean"
           },
+          "board_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Board Hash",
+            "type": "string"
+          },
           "case_id": {
             "title": "Case Id",
             "type": "string"
           },
+          "current_round": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Round"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CaseEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence_stale": {
+            "default": false,
+            "title": "Evidence Stale",
+            "type": "boolean"
+          },
           "failed_attempts": {
             "title": "Failed Attempts",
             "type": "integer"
+          },
+          "global_budget": {
+            "additionalProperties": true,
+            "title": "Global Budget",
+            "type": "object"
           },
           "history": {
             "items": {
@@ -278,6 +315,23 @@
             "title": "Legal Actions",
             "type": "array"
           },
+          "panel": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Panel"
+          },
+          "read_only": {
+            "default": false,
+            "title": "Read Only",
+            "type": "boolean"
+          },
           "reason": {
             "anyOf": [
               {
@@ -288,6 +342,13 @@
               }
             ],
             "title": "Reason"
+          },
+          "recovery_group": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Recovery Group",
+            "type": "array"
           },
           "remaining_attempts": {
             "title": "Remaining Attempts",
@@ -300,6 +361,14 @@
           "revision": {
             "title": "Revision",
             "type": "integer"
+          },
+          "round_history": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Round History",
+            "type": "array"
           },
           "run_id": {
             "pattern": "^[a-f0-9]{32}$",
@@ -316,6 +385,17 @@
             },
             "title": "Unassigned Event Ids",
             "type": "array"
+          },
+          "work_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Status"
           }
         },
         "required": [
@@ -329,9 +409,705 @@
           "legal_actions",
           "reason",
           "history",
-          "remaining_operations"
+          "remaining_operations",
+          "board_hash"
         ],
         "title": "Case",
+        "type": "object"
+      },
+      "CaseCandidate": {
+        "additionalProperties": false,
+        "properties": {
+          "assignment_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Assignment Hash",
+            "type": "string"
+          },
+          "before_after": {
+            "items": {
+              "$ref": "#/components/schemas/CaseChange"
+            },
+            "title": "Before After",
+            "type": "array"
+          },
+          "board_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Board Hash",
+            "type": "string"
+          },
+          "candidate_id": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "consent": {
+            "const": "PENDING_EXACT_APPROVALS",
+            "title": "Consent",
+            "type": "string"
+          },
+          "ects": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ects"
+          },
+          "elapsed_seconds": {
+            "title": "Elapsed Seconds",
+            "type": "number"
+          },
+          "executable": {
+            "title": "Executable",
+            "type": "boolean"
+          },
+          "gap_delta": {
+            "title": "Gap Delta",
+            "type": "integer"
+          },
+          "hard_violations": {
+            "title": "Hard Violations",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "VERIFIED_COMPLETE",
+              "VERIFIED_PARTIAL"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "moves": {
+            "title": "Moves",
+            "type": "integer"
+          },
+          "native_calls": {
+            "title": "Native Calls",
+            "type": "integer"
+          },
+          "newly_assigned": {
+            "title": "Newly Assigned",
+            "type": "integer"
+          },
+          "owner_moves": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Owner Moves",
+            "type": "object"
+          },
+          "priority_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Priority Counts",
+            "type": "object"
+          },
+          "remaining": {
+            "title": "Remaining",
+            "type": "integer"
+          },
+          "required_owners": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Owners",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "scope": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scope",
+            "type": "array"
+          },
+          "solver_status": {
+            "title": "Solver Status",
+            "type": "string"
+          },
+          "source": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Source",
+            "type": "string"
+          },
+          "students": {
+            "title": "Students",
+            "type": "integer"
+          },
+          "teachers": {
+            "title": "Teachers",
+            "type": "integer"
+          },
+          "travel_delta": {
+            "title": "Travel Delta",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "candidate_id",
+          "kind",
+          "board_hash",
+          "revision",
+          "scope",
+          "before_after",
+          "newly_assigned",
+          "remaining",
+          "moves",
+          "students",
+          "teachers",
+          "priority_counts",
+          "ects",
+          "gap_delta",
+          "travel_delta",
+          "owner_moves",
+          "required_owners",
+          "consent",
+          "hard_violations",
+          "solver_status",
+          "source",
+          "native_calls",
+          "elapsed_seconds",
+          "assignment_hash",
+          "executable"
+        ],
+        "title": "CaseCandidate",
+        "type": "object"
+      },
+      "CaseChange": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/CasePlacement"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CasePlacement"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event_id": {
+            "title": "Event Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "before",
+          "after"
+        ],
+        "title": "CaseChange",
+        "type": "object"
+      },
+      "CaseEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/CaseProbe"
+            },
+            "title": "Attempts",
+            "type": "array"
+          },
+          "blockers": {
+            "items": {
+              "$ref": "#/components/schemas/CaseEvidenceEvent"
+            },
+            "title": "Blockers",
+            "type": "array"
+          },
+          "board_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Board Hash",
+            "type": "string"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/CaseCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "exclusions": {
+            "items": {
+              "$ref": "#/components/schemas/CaseProposal"
+            },
+            "title": "Exclusions",
+            "type": "array"
+          },
+          "global_budget": {
+            "additionalProperties": true,
+            "title": "Global Budget",
+            "type": "object"
+          },
+          "group": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Group",
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "next_round": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecoveryPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "packet_id": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Packet Id",
+            "type": "string"
+          },
+          "parties": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Parties",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "round_count": {
+            "title": "Round Count",
+            "type": "integer"
+          },
+          "rounds": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Rounds",
+            "type": "array"
+          },
+          "scope_limit": {
+            "additionalProperties": true,
+            "title": "Scope Limit",
+            "type": "object"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/CaseEvidenceEvent"
+            },
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "packet_id",
+          "status",
+          "group",
+          "members",
+          "revision",
+          "board_hash",
+          "round_count",
+          "targets",
+          "blockers",
+          "parties",
+          "attempts",
+          "candidates",
+          "exclusions",
+          "next_round",
+          "global_budget",
+          "rounds",
+          "scope_limit",
+          "outcome"
+        ],
+        "title": "CaseEvidence",
+        "type": "object"
+      },
+      "CaseEvidenceEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "event_id": {
+            "title": "Event Id",
+            "type": "string"
+          },
+          "locked": {
+            "title": "Locked",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "placements": {
+            "title": "Placements",
+            "type": "integer"
+          },
+          "rules": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rules"
+          },
+          "section": {
+            "title": "Section",
+            "type": "string"
+          },
+          "students": {
+            "title": "Students",
+            "type": "integer"
+          },
+          "teachers": {
+            "title": "Teachers",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "event_id",
+          "name",
+          "section",
+          "owner",
+          "students",
+          "teachers",
+          "placements",
+          "locked"
+        ],
+        "title": "CaseEvidenceEvent",
+        "type": "object"
+      },
+      "CasePlacement": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "title": "Day",
+            "type": "integer"
+          },
+          "event_id": {
+            "title": "Event Id",
+            "type": "string"
+          },
+          "period": {
+            "title": "Period",
+            "type": "integer"
+          },
+          "room_id": {
+            "title": "Room Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "day",
+          "period",
+          "room_id"
+        ],
+        "title": "CasePlacement",
+        "type": "object"
+      },
+      "CaseProbe": {
+        "additionalProperties": false,
+        "properties": {
+          "avoid": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "title": "Avoid",
+            "type": "array"
+          },
+          "board_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Board Hash",
+            "type": "string"
+          },
+          "elapsed_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsed Seconds"
+          },
+          "native": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Native"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "scope": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scope",
+            "type": "array"
+          },
+          "solver_limit": {
+            "title": "Solver Limit",
+            "type": "number"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "revision",
+          "board_hash",
+          "scope",
+          "avoid",
+          "solver_limit",
+          "native",
+          "elapsed_seconds"
+        ],
+        "title": "CaseProbe",
+        "type": "object"
+      },
+      "CaseProposal": {
+        "additionalProperties": false,
+        "properties": {
+          "active_total": {
+            "title": "Active Total",
+            "type": "integer"
+          },
+          "active_valid": {
+            "title": "Active Valid",
+            "type": "boolean"
+          },
+          "assigned": {
+            "title": "Assigned",
+            "type": "integer"
+          },
+          "assigned_events": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Assigned Events",
+            "type": "array"
+          },
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Blockers",
+            "type": "array"
+          },
+          "ects": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ects"
+          },
+          "eligible": {
+            "title": "Eligible",
+            "type": "boolean"
+          },
+          "events": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "original_total": {
+            "title": "Original Total",
+            "type": "integer"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "proposal_id": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Proposal Id",
+            "type": "string"
+          },
+          "remaining_active": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Remaining Active",
+            "type": "array"
+          },
+          "required_manual": {
+            "title": "Required Manual",
+            "type": "integer"
+          },
+          "required_owners": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Owners",
+            "type": "array"
+          },
+          "section": {
+            "title": "Section",
+            "type": "string"
+          },
+          "students": {
+            "title": "Students",
+            "type": "integer"
+          },
+          "teachers": {
+            "title": "Teachers",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "proposal_id",
+          "events",
+          "section",
+          "name",
+          "owner",
+          "assigned_events",
+          "students",
+          "teachers",
+          "original_total",
+          "active_total",
+          "assigned",
+          "remaining_active",
+          "required_manual",
+          "active_valid",
+          "required_owners",
+          "eligible",
+          "blockers",
+          "ects"
+        ],
+        "title": "CaseProposal",
+        "type": "object"
+      },
+      "CaseWorkRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "DIAGNOSE",
+              "ADVISE",
+              "START_NEW_ROUND",
+              "CONTINUE_ROUND",
+              "APPLY_CANDIDATE",
+              "EXCLUDE_FOR_MANUAL_WORK"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "board_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Board Hash",
+            "type": "string"
+          },
+          "confirmed": {
+            "default": false,
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "event_ids": {
+            "items": {
+              "maxLength": 160,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Event Ids",
+            "type": "array"
+          },
+          "expected_revision": {
+            "minimum": 0.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "expected_seq": {
+            "minimum": 0.0,
+            "title": "Expected Seq",
+            "type": "integer"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 400,
+            "title": "Reason",
+            "type": "string"
+          },
+          "reference_id": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Id"
+          },
+          "request_id": {
+            "pattern": "^[A-Za-z0-9._:-]{1,100}$",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "expected_seq",
+          "expected_revision",
+          "action",
+          "board_hash"
+        ],
+        "title": "CaseWorkRequest",
         "type": "object"
       },
       "Command": {
@@ -1306,6 +2082,68 @@
         "title": "Readiness",
         "type": "object"
       },
+      "RecoveryPlan": {
+        "additionalProperties": false,
+        "properties": {
+          "allowance": {
+            "const": 5,
+            "title": "Allowance",
+            "type": "integer"
+          },
+          "plan_id": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Plan Id",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "$ref": "#/components/schemas/RecoveryScope"
+            },
+            "title": "Scopes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "plan_id",
+          "allowance",
+          "scopes"
+        ],
+        "title": "RecoveryPlan",
+        "type": "object"
+      },
+      "RecoveryScope": {
+        "additionalProperties": false,
+        "properties": {
+          "avoid": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "title": "Avoid",
+            "type": "array"
+          },
+          "scope": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scope",
+            "type": "array"
+          },
+          "seconds": {
+            "title": "Seconds",
+            "type": "number"
+          }
+        },
+        "required": [
+          "scope",
+          "avoid",
+          "seconds"
+        ],
+        "title": "RecoveryScope",
+        "type": "object"
+      },
       "ResultView": {
         "additionalProperties": false,
         "properties": {
@@ -1616,6 +2454,18 @@
             "pattern": "^[a-f0-9]{32}$",
             "title": "Run Id",
             "type": "string"
+          },
+          "scope_review": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope Review"
           },
           "seq": {
             "title": "Seq",
@@ -2111,7 +2961,7 @@
   },
   "info": {
     "title": "CampusFlow local HTTP API",
-    "version": "1.0"
+    "version": "1.3"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -4526,6 +5376,100 @@
           }
         ],
         "summary": "Decide"
+      }
+    },
+    "/api/v1/runs/{run_id}/cases/{case_id}/work": {
+      "post": {
+        "operationId": "case_work_api_v1_runs__run_id__cases__case_id__work_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-f0-9]{32}$",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseWorkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Case Work"
       }
     },
     "/api/v1/runs/{run_id}/commands": {
