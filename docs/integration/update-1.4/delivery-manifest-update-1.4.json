@@ -1,0 +1,244 @@
+{
+  "delivery": "campusflow-update-1.4",
+  "classification": "READY_WITH_LIMITATIONS",
+  "date": "2026-12-13",
+  "primary_model_agent": "Gemini Neon High",
+  "local_inference_model": "ollama/qwen3.5:4b",
+  "requested_temperature": 0.01,
+  "git": {
+    "branch": "update/1.4-simple-ux",
+    "baseline_commit": "7d53d6b",
+    "main_commit_preserved": "7d53d6b",
+    "update_1_3_branch_preserved": "7d53d6b",
+    "checkpoint_commits": [
+      "3dcc8b3",
+      "a6f20fe",
+      "1f61052"
+    ],
+    "pushed": false
+  },
+  "reference_dataset": {
+    "filename": "MENDELU_LARGE_campusflow_v1.zip",
+    "dataset_id": "MENDELU:LARGE:SEED42:EXPANDED-LECTURE",
+    "revision": 1,
+    "format_version": "campusflowai/1.0",
+    "data_kind": "hybrid",
+    "fingerprint": "ed857063442536a9462b8812d210e9b771f9e17851d9bed1376743931ecfc59b",
+    "zip_bytes": 27469,
+    "zip_sha256": "06e165ad558f0ff760a413e36bb1d1b3f43a3879c4c5263fa01a9a9376536f3d",
+    "counts": {
+      "buildings": 4,
+      "rooms": 40,
+      "teachers": 36,
+      "groups": 20,
+      "students": 1000,
+      "courses": 132,
+      "sections": 194,
+      "events": 268,
+      "agents": 20
+    },
+    "committed_to_git": false,
+    "modified": false
+  },
+  "live_results": {
+    "small_demo": {
+      "assigned": 54,
+      "total": 54,
+      "valid": true,
+      "complete": true,
+      "status": "PRODUCT_HYBRID_COMPLETE",
+      "llm_consumed": 5,
+      "fallback_commits": 0
+    },
+    "mendelu_large": {
+      "run_id": "436357d652f044d393277f8e31cfed9f",
+      "assigned": 268,
+      "total": 268,
+      "valid": true,
+      "complete": true,
+      "status": "PRODUCT_HYBRID_COMPLETE",
+      "llm_consumed": 20,
+      "quality_model_guided_probes": 24,
+      "last_chance_attempts": 12,
+      "last_chance_commits": 5,
+      "outside_teacher_preferred_count": 2,
+      "relocated_events_count": 2,
+      "fallback_commits": 0,
+      "hard_violations": 0,
+      "export_zip_sha256": "393d20ad43da5bb0da0b05c147206a6665b22b44ee1372975aeef22ba1cf698c",
+      "export_zip_bytes": 3439
+    },
+    "synthetic_conflict_exclusion": {
+      "dataset_id": "SYN:UPDATE14:CONFLICT-DEMO",
+      "parent_assigned": 4,
+      "parent_total": 5,
+      "deferred_events": [
+        "event:Algoritmy:1"
+      ],
+      "adjusted_assigned": 4,
+      "adjusted_total": 4,
+      "original_complete": false,
+      "retained_scope_valid": true,
+      "retained_hard_violations": 0,
+      "export_zip_sha256": "506e6a2f447bc5e6a482e271a737d9386cf8c4eac46bd80b2b2f03b731aaf12b",
+      "export_zip_bytes": 3431
+    }
+  },
+  "acceptance_gates": {
+    "U01": "PASS",
+    "U02": "PASS",
+    "U03": "PASS",
+    "U04": "PASS",
+    "U05": "PASS",
+    "U06": "PASS",
+    "U07": "PASS",
+    "U08": "PASS",
+    "U09": "PASS",
+    "U10": "PASS"
+  },
+  "archives": {
+    "walkthrough_zip": {
+      "filename": "campusflow-update-1.4-walkthrough.zip",
+      "bytes": 2328454,
+      "sha256": "83e8a7182523bec147a52c15aab8984b06402dfc2b5fa30c0d9cb8575a3de997",
+      "crc_verified": true,
+      "screenshot_count": 17,
+      "screenshots": [
+        {
+          "path": "screenshots/01-login.png",
+          "bytes": 48062,
+          "sha256": "57ffb1b66fb5d1b6534fb43e076ee883ffdf70418df22069f30047ddfef558e3"
+        },
+        {
+          "path": "screenshots/02-authenticated.png",
+          "bytes": 51487,
+          "sha256": "edd2c0b3184e2ea69e4cc0b9d68028286af3ef4d60fc5caf60769359187b1b30"
+        },
+        {
+          "path": "screenshots/03-dataset-import.png",
+          "bytes": 77288,
+          "sha256": "6f2fd601044b511232f5a947465b263edfd40dff587d1bebaeb8ca254f421b1a"
+        },
+        {
+          "path": "screenshots/04-local-consent.png",
+          "bytes": 124523,
+          "sha256": "224b6b82d37c2f162feb3d35b7402c889b4e36052ca57ffd81d347a5ee3a0132"
+        },
+        {
+          "path": "screenshots/05-dataset-ready.png",
+          "bytes": 113692,
+          "sha256": "5e04d64928e60af095f7f19e4db127f9ce8745bd5d07b24e5dd425d514f14412"
+        },
+        {
+          "path": "screenshots/06-ollama-inventory.png",
+          "bytes": 85534,
+          "sha256": "6dfb3b4faecb00eb611a3afb4e11a4a677810d2ca3e974691612b46d3a9f177b"
+        },
+        {
+          "path": "screenshots/07-model-saved.png",
+          "bytes": 84154,
+          "sha256": "2365946a11c34f450e65a4a43820c094386df7269d8199007800069e30d4a4f7"
+        },
+        {
+          "path": "screenshots/08-planning-start.png",
+          "bytes": 61174,
+          "sha256": "e09103fbc2fd15046b8f7f768f77adc7602873a0185fd058fcbf6d515fc42431"
+        },
+        {
+          "path": "screenshots/09-running.png",
+          "bytes": 328915,
+          "sha256": "0d09528c82bfa757ea0cd9cd88be4f698d1b5ea6cc0e72cac8165e62521aa1a8"
+        },
+        {
+          "path": "screenshots/10-last-chance.png",
+          "bytes": 316918,
+          "sha256": "0ce670a33bcbd778c6c11ed2148d574a30eaa2ca567f1544582799d0f60d9db8"
+        },
+        {
+          "path": "screenshots/11-large-result.png",
+          "bytes": 272265,
+          "sha256": "e27992d86633a25ff1c5ea5bd75e29cf4dd74d4fcfb89d4ff920957f62c03553"
+        },
+        {
+          "path": "screenshots/12-large-timetable.png",
+          "bytes": 195162,
+          "sha256": "3bd49d3f1432e4d18fa6267d7fcf6bd1bd228d26507ea26d34d07238505409ad"
+        },
+        {
+          "path": "screenshots/13-large-export.png",
+          "bytes": 131688,
+          "sha256": "6a6c9c743b6207945164d32a3da8a812189d59068e1981e8bef05e5fc8c4c242"
+        },
+        {
+          "path": "screenshots/14-synth-conflict.png",
+          "bytes": 95132,
+          "sha256": "f2c1d8041469b8cecf7f4d589f4c47ef38f0f8736cf60d7e2e1b6cd56b59be12"
+        },
+        {
+          "path": "screenshots/15-synth-defer-dialog.png",
+          "bytes": 134696,
+          "sha256": "0b111df4cb7fdfc46a98c278fb3085f7fed3b96c440ea6e974f9a22839b642ac"
+        },
+        {
+          "path": "screenshots/16-synth-scoped-result.png",
+          "bytes": 276272,
+          "sha256": "4f2a4ab33bb86227b12b7891edb07cd57a49a6535fd9c9c405e6370348c5bad1"
+        },
+        {
+          "path": "screenshots/17-synth-timetable.png",
+          "bytes": 112943,
+          "sha256": "27ce5391e32c30b2de49faa1db9c62685a547119878da9ca81ceb368753d469c"
+        }
+      ]
+    },
+    "evidence_zip": {
+      "filename": "campusflow-update-1.4-evidence.zip",
+      "bytes": 46447,
+      "sha256": "a0970ece68c4ff91f96e4ea84bd21acb5bb240e8e3869b3e6333f65ed0120e8f",
+      "crc_verified": true,
+      "files": [
+        {
+          "path": "PROGRESS.md",
+          "bytes": 5523,
+          "sha256": "db750653b390119b82e13b5f1a059b99929f87cd632b2e2b59ecef8b129b6a11"
+        },
+        {
+          "path": "QUICKSTART.md",
+          "bytes": 1904,
+          "sha256": "aa9197ed9ebf52f15150b60ee9e7869413a62f3287a1096bd5a8a698d35ba56a"
+        },
+        {
+          "path": "REPORT.md",
+          "bytes": 13041,
+          "sha256": "d76b596772decbf1ffc9c709a85e727a9f1449ae47697cbc512af5216238c0f3"
+        },
+        {
+          "path": "TASK.md",
+          "bytes": 33054,
+          "sha256": "fa99def96deff1e50b87c199377294f4a588816c80a2f2ae4928a6d74fe56c46"
+        },
+        {
+          "path": "TEST-RESULTS.md",
+          "bytes": 5231,
+          "sha256": "e61fdd114e135a37fdc6f91ca3f8929c5958ad52dc0169fbb1047aeafb0d4892"
+        },
+        {
+          "path": "WALKTHROUGH.md",
+          "bytes": 18221,
+          "sha256": "c7e3ddfa50000fda3deadfdd3794d0d3cc6c76fcbc8f8a661c59cea5338eb222"
+        },
+        {
+          "path": "openapi-1.4.json",
+          "bytes": 166337,
+          "sha256": "f90fcc52a542bb5fc776d40e8a86703966c6a757d7709260857125f8b7aff830"
+        },
+        {
+          "path": "walkthrough-evidence.json",
+          "bytes": 22556,
+          "sha256": "ea5aaf6331e774bfd6c012b75a927908676e63d4b1ed3453f9676877f1aa90d4"
+        }
+      ]
+    }
+  },
+  "secret_scan": "PASS"
+}
