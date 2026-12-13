@@ -21,8 +21,8 @@ from campusflow.phase6_4.service import Principal
 from campusflow.phase6_8.engine import POLICY
 from campusflow.phase6_8.service import VERSION, NOTICE
 
-from .bulk import Bulk, BulkBuild, BulkControl, BulkReview
-from .bulk_archive import MAX_DOCUMENTS, BulkArchiveError
+from .bulk import Bulk, BulkBuild, BulkControl, BulkReview, BulkTableRemove
+from .bulk_archive import MAX_DOCUMENTS, MAX_TABLE_FILE, TABLES, TABLE_SET, BulkArchiveError
 from .contracts import (
     Approve, Capabilities, Case, CaseWorkRequest, Command, DatasetDetail, DatasetSummary, Decision, Error, EventPage, Fingerprint,
     Health, Id, ImportResult, Job, ModelSettings, Preview, Readiness, RequestId, ResultView, RunCreate, RunView, Schedule,
@@ -180,7 +180,10 @@ def create_app(state, *, port=8000, origins=("http://127.0.0.1:5173","http://loc
     @app.exception_handler(APIError)
     @app.exception_handler(SettingsError)
     def api_error(req,err):
-        return JSONResponse({"code":err.code},status_code=err.status)
+        body={"code":err.code}
+        if getattr(err,"issues",None):
+            body["issues"]=err.issues
+        return JSONResponse(body,status_code=err.status)
 
     @app.exception_handler(RequestValidationError)
     def validation_error(req,err):
@@ -556,13 +559,59 @@ def create_app(state, *, port=8000, origins=("http://127.0.0.1:5173","http://loc
         return job.public()
 
     @protected.post("/preparation/bulk/{job_id}/tables")
-    async def bulk_tables(req: Request, job_id: Id):
-        service,owner=bulk_service(req)
-        def store(file):
-            job=service.get(owner,job_id)
-            service.store_tables(job,file)
-            return job.public()
-        return await receive_zip(req,store)
+    async def bulk_tables(req: Request, job_id: Id, replace: bool = False):
+        from starlette.exceptions import HTTPException
+        service, owner = bulk_service(req)
+        if not req.headers.get("content-type", "").lower().startswith("multipart/form-data;"):
+            raise APIError(422, "ZIP_MULTIPART_REQUIRED")
+        try:
+            async with req.form(max_files=len(TABLES), max_fields=0, max_part_size=MAX_UPLOAD) as form:
+                files = form.getlist("file")
+                if not files or len(files) != len(form.multi_items()) or not all(isinstance(item, UploadFile) for item in files):
+                    raise APIError(422, "ZIP_MULTIPART_REQUIRED")
+                names = [item.filename or "" for item in files]
+                if len(files) == 1 and names[0].lower().endswith(".zip"):
+                    with tempfile.NamedTemporaryFile(dir=manager(req).state, suffix=".zip") as archive:
+                        count = 0
+                        while chunk := await files[0].read(64 * 1024):
+                            count += len(chunk)
+                            if count > MAX_UPLOAD:
+                                raise APIError(413, "DATASET_TOO_LARGE")
+                            archive.write(chunk)
+                        archive.flush()
+                        job = service.get(owner, job_id)
+                        service.store_tables(job, Path(archive.name), replace=replace)
+                        return job.public()
+                if any("/" in name or chr(92) in name or chr(0) in name for name in names):
+                    raise APIError(422, "UNSAFE_ARCHIVE_PATH")
+                if len({name.casefold() for name in names}) != len(names):
+                    raise APIError(422, "ARCHIVE_PATH_COLLISION")
+                if any(name not in TABLE_SET for name in names):
+                    raise APIError(422, "UNEXPECTED_ARCHIVE_ENTRY")
+                total = 0
+                payloads = {}
+                for item, name in zip(files, names, strict=True):
+                    buf = bytearray()
+                    while chunk := await item.read(64 * 1024):
+                        total += len(chunk)
+                        if total > MAX_UPLOAD or len(buf) + len(chunk) > MAX_TABLE_FILE:
+                            raise APIError(413, "DATASET_TOO_LARGE")
+                        buf.extend(chunk)
+                    payloads[name] = bytes(buf)
+                job = service.get(owner, job_id)
+                service.store_table_files(job, payloads, replace=replace)
+                return job.public()
+        except HTTPException:
+            raise APIError(422, "MALFORMED_MULTIPART") from None
+        except BulkArchiveError as error:
+            raise APIError(422, str(error)) from None
+
+    @protected.post("/preparation/bulk/{job_id}/tables/remove")
+    def bulk_tables_remove(req: Request, job_id: Id, body: BulkTableRemove):
+        service, owner = bulk_service(req)
+        job = service.get(owner, job_id)
+        service.remove_tables(job, body.names)
+        return job.public()
 
     @protected.get("/preparation/bulk/{job_id}/documents/{number}")
     def bulk_document(req: Request, job_id: Id, number: int):

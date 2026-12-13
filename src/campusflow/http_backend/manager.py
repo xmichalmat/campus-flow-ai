@@ -26,7 +26,7 @@ from campusflow.phase6_8.casework import CaseWorkError, case_pending, exhausted_
 from campusflow.phase6_8.engine import POLICY, Config
 from campusflow.phase6_8.service import HybridBackend, NOTICE
 
-from .bulk_archive import pdf_only_zip
+from .bulk_archive import pdf_only_zip, supplementary_only_zip
 from .settings import ROLES as MODEL_ROLES, Settings
 from .contracts import SimulationReceipt
 from .simulation_grants import SimulationGrants, candidate
@@ -42,8 +42,8 @@ LIFECYCLE = {"READY":"READY", "RUNNING":"RUNNING", "PAUSED_PENDING":"PAUSING", "
 
 
 class APIError(Exception):
-    def __init__(self, status, code):
-        self.status, self.code = status, code
+    def __init__(self, status, code, issues=None):
+        self.status, self.code, self.issues = status, code, issues
 
 
 def stable(value):
@@ -254,6 +254,9 @@ class Manager:
             data = report.as_dict()
             if snapshot is None and pdf_only_zip(path):
                 data["issues"]=[{"gate":"G0","code":"SYLLABUS_ZIP_REQUIRES_PREPARATION",
+                                 "file":None,"pointer":"","entity_id":None}]
+            elif snapshot is None and supplementary_only_zip(path):
+                data["issues"]=[{"gate":"G0","code":"SUPPLEMENTARY_ZIP_REQUIRES_PREPARATION",
                                  "file":None,"pointer":"","entity_id":None}]
             for issue in data["issues"]:
                 # Preserve constraint reasons without disclosing supplied participant IDs.

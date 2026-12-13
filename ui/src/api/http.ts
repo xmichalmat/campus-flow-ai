@@ -44,18 +44,26 @@ export interface SupplementProfile {
 export interface AutomaticSupplement {
   approved: boolean; synthetic_sources_attested: boolean; profile: SupplementProfile;
 }
+export interface UploadedTable {
+  name: string; bytes: number; sha256: string; rows: number | null; columns: string[]; optional_missing?: string[];
+}
+export interface TableDiagnostic {
+  code: string; file?: string; row?: number; field?: string; message?: string; draft_id?: string; component_id?: string;
+}
 export interface BulkJob {
   job_id: string; state: string; created_at: number; elapsed_seconds: number;
   documents: BulkDocument[];
   counts: Record<'discovered' | 'processed' | 'accepted' | 'review' | 'failed' | 'duplicates', number>;
   runtime: { provider: string; model: string; settings_revision: number } | null;
   missing_tables: string[];
+  uploaded_tables?: UploadedTable[];
+  table_issues?: TableDiagnostic[];
   fingerprint: string | null;
-  supplement?: { kind: string; profile: SupplementProfile; tables: Record<string, string>;
+  supplement?: { kind: string; profile: SupplementProfile | null; tables: Record<string, string>;
     optional_columns_assumed?: Record<string, string[]>;
     courses: number; components: number; sections: number; events: number } | null;
   feasibility?: { status: string; events: number; independent_checker: boolean } | null;
-  issues: { code: string; file?: string; row?: number; draft_id?: string; component_id?: string; field?: string }[];
+  issues: TableDiagnostic[];
 }
 export type BulkAction = 'START' | 'PAUSE' | 'RESUME' | 'CANCEL' | 'RETRY';
 export interface DraftReview {
@@ -124,9 +132,16 @@ async function request(path: string, init?: RequestInit) {
   if (token) headers.set('Authorization', `Bearer ${token}`);
   const response = await fetch(`/api/v1${path}`, { ...init, headers, cache: 'no-store', credentials: 'omit', redirect: 'error' });
   if (!response.ok) {
-    const body = await response.json().catch(() => ({})) as { code?: string };
+    const body = await response.json().catch(() => ({})) as { code?: string; issues?: TableDiagnostic[] };
     const code = body.code ?? `HTTP_${response.status}`;
-    throw new ApiError(code, requestReasons[code] ?? 'Backend požadavek odmítl.');
+    const rawIssues = Array.isArray(body.issues) ? body.issues.map(item => ({
+      code: item.code,
+      message: item.message ?? item.code,
+      severity: 'ERROR' as const,
+      file: item.file,
+      pointer: item.row ? `řádek ${item.row}${item.field ? `, sloupec ${item.field}` : ''}` : item.field,
+    })) : [];
+    throw new ApiError(code, requestReasons[code] ?? 'Backend požadavek odmítl.', rawIssues);
   }
   return response;
 }
@@ -283,11 +298,6 @@ async function complete(job: Job, polls = 120) {
 }
 
 const bulkPath = (job: string) => `/preparation/bulk/${id(job)}`;
-const uploadZip = (file: File): RequestInit => {
-  const form = new FormData();
-  form.append('file', file);
-  return { method: 'POST', body: form };
-};
 export const bulk = {
   list: () => json<Omit<BulkJob, 'documents'>[]>('/preparation/bulk'),
   upload: (files: File[], requestId: string) => {
@@ -297,7 +307,12 @@ export const bulk = {
   },
   status: (job: string) => json<BulkJob>(bulkPath(job)),
   control: (job: string, action: BulkAction) => json<BulkJob>(`${bulkPath(job)}/control`, post({ action })),
-  tables: (job: string, file: File) => json<BulkJob>(`${bulkPath(job)}/tables`, uploadZip(file)),
+  tables: (job: string, files: File[], replace = false) => {
+    const form = new FormData();
+    files.forEach(file => form.append('file', file));
+    return json<BulkJob>(`${bulkPath(job)}/tables${replace ? '?replace=true' : ''}`, { method: 'POST', body: form });
+  },
+  removeTables: (job: string, names: string[] = []) => json<BulkJob>(`${bulkPath(job)}/tables/remove`, post({ names })),
   document: (job: string, number: number) => json<DocumentReview>(`${bulkPath(job)}/documents/${number}`),
   review: (job: string, body: { document_number: number; draft_id: string; reason: string; edits: object[]; decision: string }) =>
     json<BulkJob>(`${bulkPath(job)}/review`, post(body)),
@@ -384,7 +399,9 @@ const requestReasons: Record<string, string> = {
 };
 const importReasons: Record<string, string> = {
   ...requestReasons,
-  SYLLABUS_ZIP_REQUIRES_PREPARATION: 'ZIP obsahuje sylaby PDF. Nahrajte jej v části Vytvořit vlastní dataset.',
+  SYLLABUS_ZIP_REQUIRES_PREPARATION: 'ZIP obsahuje sylaby PDF. Nahrajte jej v části Příprava vlastního datasetu z PDF.',
+  SUPPLEMENTARY_ZIP_REQUIRES_PREPARATION: 'ZIP obsahuje doplňkové rozvrhové tabulky. Nahrajte jej v části Příprava vlastního datasetu z PDF k vybrané úloze.',
+  INVALID_SUPPLEMENTARY_TABLE: 'Nahraná rozvrhová tabulka obsahuje chybu formátu nebo chybějící sloupce. Dříve nahrané platné tabulky zůstaly zachovány.',
   PACKAGE_INVENTORY: 'Obsah ZIPu neodpovídá formátu. Zkontrolujte názvy povinných JSON souborů.',
   MISSING_FILE: 'V ZIPu chybí povinný soubor. Doplňte jej podle specifikace datasetu.',
   HASH_MISMATCH: 'Kontrolní součet nesouhlasí s manifestem. Znovu vytvořte export včetně manifestu.',

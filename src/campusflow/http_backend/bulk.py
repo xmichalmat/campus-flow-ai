@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from pydantic import Field, StringConstraints
 
-from .bulk_archive import TABLES, extract_pdfs, extract_tables
+from .bulk_archive import TABLES, TABLE_SET, extract_pdfs, extract_tables, inspect_table_directory, inspect_table_file
 from .contracts import Strict
 from .manager import APIError
 from .preparation import DATASET, PreparationError
@@ -48,6 +48,8 @@ class BulkJob(Strict):
     runtime: dict | None = None
     table_generation: str | None = None
     missing_tables: list[str] = Field(default_factory=lambda: list(TABLES))
+    uploaded_tables: list[dict] = Field(default_factory=list)
+    table_issues: list[dict] = Field(default_factory=list)
     output_generation: str | None = None
     import_id: str | None = None
     fingerprint: str | None = None
@@ -82,6 +84,10 @@ class AutomaticSupplement(Strict):
 
 class BulkBuild(Strict):
     automatic: AutomaticSupplement | None = None
+
+
+class BulkTableRemove(Strict):
+    names: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=64)]], Field(max_length=16)] = Field(default_factory=list)
 
 
 class BulkControl(Strict):
@@ -130,7 +136,12 @@ class Bulk:
         try:
             directory = private_directory(self.root / identifier) if (self.root / identifier).is_dir() else None
             if directory is not None:
-                return BulkJob.model_validate(json.loads(private_read(directory / "job.json"))["job"])
+                job = BulkJob.model_validate(json.loads(private_read(directory / "job.json"))["job"])
+                if job.table_generation and not job.uploaded_tables:
+                    tdir = directory / job.table_generation
+                    if tdir.is_dir() and not tdir.is_symlink():
+                        job.uploaded_tables, job.table_issues = inspect_table_directory(tdir)
+                return job
         except (FileNotFoundError, PermissionError, ValueError, KeyError):
             pass
         raise APIError(404,"PREPARATION_JOB_NOT_FOUND")
@@ -194,19 +205,95 @@ class Bulk:
         job.table_sha256 = job.supplement = job.feasibility = None
         job.issues = []
 
-    def store_tables(self, job, path):
+    def _commit_tables(self, job, incoming_dir, *, replace=False):
+        root = self.home(job)
+        incoming_entries, incoming_issues = inspect_table_directory(incoming_dir)
+        if not incoming_entries:
+            raise APIError(422, "ARCHIVE_NO_FILES")
+        if incoming_issues:
+            raise APIError(422, "INVALID_SUPPLEMENTARY_TABLE", issues=incoming_issues[:50])
+        with tempfile.TemporaryDirectory(dir=root, prefix=".tables-merge-") as staging:
+            generation = uuid4().hex
+            target = private_directory(Path(staging) / "tables")
+            if not replace and job.table_generation:
+                existing_dir = root / job.table_generation
+                if existing_dir.is_dir() and not existing_dir.is_symlink():
+                    for name in TABLES:
+                        src = existing_dir / name
+                        if src.is_file() and not src.is_symlink():
+                            shutil.copyfile(src, target / name)
+            for meta in incoming_entries:
+                shutil.copyfile(incoming_dir / meta["name"], target / meta["name"])
+            entries, issues = inspect_table_directory(target)
+            missing = [name for name in TABLES if not (target / name).is_file()]
+            target.rename(root / generation)
+        self.invalidate(job)
+        job.table_generation = generation
+        job.missing_tables = missing
+        job.uploaded_tables = entries
+        job.table_issues = issues
+        if job.state == "DATASET_READY":
+            job.state = "REVIEW"
+        self.save(job)
+
+    def store_tables(self, job, path, *, replace=False):
         self.require_idle_job(job)
         root = self.home(job)
-        with tempfile.TemporaryDirectory(dir=root,prefix=".tables-") as staging:
-            generation=uuid4().hex
-            target=private_directory(Path(staging)/"tables")
-            missing=extract_tables(path,target)
-            target.rename(root/generation)
+        with tempfile.TemporaryDirectory(dir=root, prefix=".tables-in-") as incoming:
+            incoming_dir = private_directory(Path(incoming) / "tables")
+            extract_tables(path, incoming_dir)
+            self._commit_tables(job, incoming_dir, replace=replace)
+
+    def store_table_files(self, job, files_map, *, replace=False):
+        self.require_idle_job(job)
+        root = self.home(job)
+        with tempfile.TemporaryDirectory(dir=root, prefix=".tables-in-") as incoming:
+            incoming_dir = private_directory(Path(incoming) / "tables")
+            for name, raw in files_map.items():
+                if name not in TABLE_SET:
+                    raise APIError(422, "UNEXPECTED_ARCHIVE_ENTRY")
+                with (incoming_dir / name).open("xb") as output:
+                    output.write(raw)
+            self._commit_tables(job, incoming_dir, replace=replace)
+
+    def remove_tables(self, job, names=None):
+        self.require_idle_job(job)
+        root = self.home(job)
+        remove_set = set(names or ())
+        if remove_set - TABLE_SET:
+            raise APIError(404, "PREPARATION_TABLE_NOT_FOUND")
         self.invalidate(job)
-        job.table_generation=generation
-        job.missing_tables=missing
-        if job.state=="DATASET_READY":
-            job.state="REVIEW"
+        if not remove_set or not job.table_generation:
+            job.table_generation = None
+            job.missing_tables = list(TABLES)
+            job.uploaded_tables = []
+            job.table_issues = []
+        else:
+            existing_dir = root / job.table_generation
+            kept = [
+                name for name in TABLES
+                if name not in remove_set and (existing_dir / name).is_file() and not (existing_dir / name).is_symlink()
+            ]
+            if not kept:
+                job.table_generation = None
+                job.missing_tables = list(TABLES)
+                job.uploaded_tables = []
+                job.table_issues = []
+            else:
+                with tempfile.TemporaryDirectory(dir=root, prefix=".tables-rm-") as staging:
+                    generation = uuid4().hex
+                    target = private_directory(Path(staging) / "tables")
+                    for name in kept:
+                        shutil.copyfile(existing_dir / name, target / name)
+                    entries, issues = inspect_table_directory(target)
+                    missing = [name for name in TABLES if not (target / name).is_file()]
+                    target.rename(root / generation)
+                job.table_generation = generation
+                job.missing_tables = missing
+                job.uploaded_tables = entries
+                job.table_issues = issues
+        if job.state == "DATASET_READY":
+            job.state = "REVIEW"
         self.save(job)
 
     @staticmethod
@@ -417,7 +504,7 @@ class Bulk:
                 if accepted["import_status"]!="ACCEPTED":
                     job.issues=accepted["issues"][:100]
                     return
-                if automatic is not None:
+                if automatic is not None or reply.get("table_sha256"):
                     table_zip = output/"campusflow_supplementary.zip"
                     if (not table_zip.is_file() or table_zip.is_symlink() or table_zip.stat().st_size>16*1024*1024
                             or sha256(table_zip.read_bytes()).hexdigest() != reply.get("table_sha256")
@@ -466,7 +553,16 @@ class Bulk:
         from zipfile import ZipFile
         if name not in TABLES:
             raise APIError(404, "PREPARATION_TABLE_NOT_FOUND")
-        with ZipFile(self.supplementary_artifact(job)) as archive, archive.open(name) as stream:
-            prefix = stream.read(16385)
+        if job.state == "DATASET_READY" and job.table_sha256 is not None:
+            with ZipFile(self.supplementary_artifact(job)) as archive, archive.open(name) as stream:
+                prefix = stream.read(16385)
+        elif job.table_generation is not None:
+            path = self.home(job) / job.table_generation / name
+            if not path.is_file() or path.is_symlink():
+                raise APIError(404, "PREPARATION_TABLE_NOT_FOUND")
+            with path.open("rb") as stream:
+                prefix = stream.read(16385)
+        else:
+            raise APIError(409, "GENERATED_TABLES_UNAVAILABLE")
         truncated = len(prefix) > 16384
         return {"name": name, "text": prefix[:16384].decode("utf-8", errors="replace"), "truncated": truncated}

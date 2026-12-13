@@ -80,14 +80,32 @@ def build_package(runs_dir, records, tables, output, auto_profile=None):
     reply = {"status": report.status, "sha256": digest, "issues": [
         {"code": issue.code, "path": getattr(issue, "pointer", None)} for issue in report.issues
     ][:100]}
-    if report.status == "ACCEPTED" and generated is not None:
+    if report.status == "ACCEPTED":
         tables_zip = output / "campusflow_supplementary.zip"
         package_tables(tables, tables_zip)
-        result = check_feasibility(archive, timeout_seconds=8)
+        feasibility_result = check_feasibility(archive, timeout_seconds=8)
+        if generated is None:
+            ctx = supplement.context
+            from campusflow_prep.importer.automatic import TABLES as SUPP_TABLES
+            courses_json = json.loads((content / "courses.json").read_text(encoding="utf-8"))
+            sections_json = json.loads((content / "sections.json").read_text(encoding="utf-8"))
+            events_json = json.loads((content / "events.json").read_text(encoding="utf-8"))
+            parent_courses = {c.get("parent_course_id") or c["course_id"] for c in courses_json}
+            generated = {
+                "kind": ctx.data_kind.value,
+                "profile": None,
+                "assumptions": [],
+                "optional_columns_assumed": {},
+                "tables": {name: "supplied" for name in SUPP_TABLES},
+                "courses": len(parent_courses),
+                "components": len(courses_json),
+                "sections": len(sections_json),
+                "events": len(events_json),
+            }
         reply.update(supplement=generated, table_sha256=compute_file_hash(tables_zip),
-                     feasibility={"status": result.status.value, "solver": result.solver_backend,
-                                  "events": result.events_count,
-                                  "independent_checker": result.schedule_verified_by_independent_checker})
+                     feasibility={"status": feasibility_result.status.value, "solver": feasibility_result.solver_backend,
+                                  "events": feasibility_result.events_count,
+                                  "independent_checker": feasibility_result.schedule_verified_by_independent_checker})
     return reply
 
 
