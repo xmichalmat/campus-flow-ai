@@ -1,0 +1,1 @@
+[{"agent_id":"A:1","group_id":"G:1","home_building_id":"B:Q","theme":"Informatika","memberships":[{"course_id":"C:LEC","priority":"P"},{"course_id":"C:EX","priority":"P"}]},{"agent_id":"A:2","group_id":"G:2","home_building_id":"B:A","theme":"Datová analytika","memberships":[{"course_id":"C:LEC","priority":"P"},{"course_id":"C:EX","priority":"P"}]}]

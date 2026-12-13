@@ -1,0 +1,149 @@
+{
+  "cloudflare": {
+    "template": "cloudflare_native.json",
+    "environment": {
+      "API_KEY": "CLOUDFLARE_API_KEY",
+      "ACC_ID": "CLOUDFLARE_ACCOUNT_ID",
+      "MODEL": "CLOUDFLARE_MODEL"
+    },
+    "credential_aliases": [
+      "CF_API_KEY",
+      "CLOUDFLARE_API_TOKEN"
+    ],
+    "auth": "header",
+    "default_model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "free_plan": "workers_free",
+    "verification_date": "2026-11-21",
+    "review_by": "2026-11-22",
+    "free_eligibility": "verified documentation; account confirmation also required",
+    "automatic_live": true,
+    "unavailability_reason": null,
+    "documentation": "https://developers.cloudflare.com/workers-ai/models/llama-3.3-70b-instruct-fp8-fast/",
+    "structured_output": false,
+    "reasoning": false,
+    "allowed_host": "api.cloudflare.com",
+    "scheme": "https",
+    "path_regex": "/client/v4/accounts/[a-fA-F0-9]{32}/ai/run/{model}",
+    "allowed_body_fields": [
+      "messages",
+      "max_tokens",
+      "temperature"
+    ]
+  },
+  "openrouter": {
+    "template": "openrouter_chat.json",
+    "environment": {
+      "API_KEY": "OPENROUTER_API_KEY",
+      "MODEL": "OPENROUTER_MODEL"
+    },
+    "credential_aliases": [],
+    "auth": "header",
+    "default_model": "nvidia/nemotron-3.5-lightning:free",
+    "free_plan": "free_only_no_paid_routing",
+    "verification_date": "2026-11-21",
+    "review_by": "2026-11-22",
+    "free_eligibility": "verified documentation; account confirmation also required",
+    "automatic_live": true,
+    "unavailability_reason": null,
+    "documentation": "https://openrouter.ai/nvidia/nemotron-3.5-lightning:free",
+    "structured_output": false,
+    "reasoning": true,
+    "allowed_host": "openrouter.ai",
+    "scheme": "https",
+    "path_regex": "/api/v1/chat/completions",
+    "allowed_body_fields": [
+      "model",
+      "messages",
+      "reasoning",
+      "max_tokens",
+      "temperature",
+      "provider"
+    ]
+  },
+  "groq": {
+    "template": "groq_chat.json",
+    "environment": {
+      "API_KEY": "GROQ_API_KEY",
+      "MODEL": "GROQ_MODEL"
+    },
+    "credential_aliases": [],
+    "auth": "header",
+    "default_model": "openai/gpt-oss-120b",
+    "free_plan": "free",
+    "verification_date": "2026-11-21",
+    "review_by": "2026-11-22",
+    "free_eligibility": "verified documentation; account confirmation also required",
+    "automatic_live": true,
+    "unavailability_reason": null,
+    "documentation": "https://console.groq.com/docs/structured-outputs",
+    "structured_output": true,
+    "reasoning": true,
+    "allowed_host": "api.groq.com",
+    "scheme": "https",
+    "path_regex": "/openai/v1/chat/completions",
+    "allowed_body_fields": [
+      "model",
+      "messages",
+      "max_tokens",
+      "temperature",
+      "reasoning_effort",
+      "response_format"
+    ]
+  },
+  "gemini": {
+    "template": "gemini_generate_content.json",
+    "environment": {
+      "API_KEY": "GEMINI_API_KEY",
+      "MODEL": "GEMINI_MODEL"
+    },
+    "credential_aliases": [],
+    "auth": "header",
+    "default_model": "gemini-3.8-flash",
+    "free_plan": "free_no_paid_billing",
+    "verification_date": "2026-11-21",
+    "review_by": "2026-11-22",
+    "free_eligibility": "verified documentation; account confirmation also required",
+    "automatic_live": false,
+    "unavailability_reason": "PROVIDER_OVERLOADED",
+    "documentation": "https://ai.google.dev/api/generate-content",
+    "structured_output": true,
+    "reasoning": false,
+    "allowed_host": "generativelanguage.googleapis.com",
+    "scheme": "https",
+    "path_regex": "/v1beta/models/{model}:generateContent",
+    "allowed_body_fields": [
+      "contents",
+      "systemInstruction",
+      "generationConfig"
+    ]
+  },
+  "ollama": {
+    "template": "ollama_chat.json",
+    "environment": {
+      "MODEL": "OLLAMA_MODEL"
+    },
+    "credential_aliases": [],
+    "auth": "none",
+    "default_model": "qwen3.5:9b",
+    "free_plan": "local",
+    "verification_date": "2026-11-21",
+    "review_by": "2026-11-22",
+    "free_eligibility": "verified documentation; account confirmation also required",
+    "automatic_live": true,
+    "unavailability_reason": null,
+    "documentation": "https://docs.ollama.com/api/chat",
+    "structured_output": true,
+    "reasoning": true,
+    "allowed_host": "localhost",
+    "scheme": "http",
+    "path_regex": "/api/chat",
+    "allowed_body_fields": [
+      "model",
+      "messages",
+      "stream",
+      "options",
+      "think",
+      "format"
+    ]
+  }
+}

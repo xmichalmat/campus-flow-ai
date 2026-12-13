@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "campusflow"
+version = "0.1.0"
+description = "Offline-first autonomous campus scheduling experiment"
+requires-python = ">=3.11"
+dependencies = ["ortools==9.15.6755", "pydantic==2.12.5", "httpx==0.28.1"]
+
+[project.optional-dependencies]
+dev = ["pytest==9.0.2"]
+
+[project.scripts]
+campusflow = "campusflow.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "tools"]
+testpaths = ["tests"]
+
+[tool.setuptools.package-data]
+llm_http_templates = ["resources/config/*.json", "resources/templates/*.json"]

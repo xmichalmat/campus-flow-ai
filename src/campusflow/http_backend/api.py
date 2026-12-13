@@ -1,0 +1,371 @@
+"""Loopback HTTP boundary for the CampusFlow H68 facade."""
+import asyncio
+from contextlib import asynccontextmanager
+import hmac
+from hashlib import sha256
+import json
+from pathlib import Path
+import tempfile
+from time import monotonic
+from typing import Annotated
+
+from fastapi import APIRouter, FastAPI, Query, Request, Response, Security
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from starlette.middleware.cors import CORSMiddleware
+from starlette.datastructures import UploadFile
+
+from campusflow.phase6_4.service import Principal
+from campusflow.phase6_8.engine import POLICY
+from campusflow.phase6_8.service import VERSION, NOTICE
+
+from .contracts import (
+    Approve, Capabilities, Case, Command, DatasetDetail, DatasetSummary, Decision, Error, EventPage, Fingerprint,
+    Health, Id, ImportResult, Job, ModelSettings, Preview, Readiness, ResultView, RunCreate, RunView, Schedule,
+    RunPreflight, RunPreflightResult,
+)
+from .manager import APIError, MAX_UPLOAD, Manager
+from .storage import ROLES, private_read
+
+PAGE = 100
+STREAM_COUNT = 4
+BODY_JSON_MAX = 24 * 1024
+OPEN = {"/api/v1/health","/api/v1/ready","/api/v1/openapi.json"}
+security = HTTPBearer(auto_error=False)
+
+
+class LocalBoundary:
+    """Check Host and Origin before buffering bounded request bodies."""
+    def __init__(self, app, *, hosts, origins, tokens):
+        self.app,self.hosts,self.origins,self.tokens=app,set(hosts),set(origins),tokens
+        self.uploads=0
+
+    async def __call__(self,scope,receive,send):
+        if scope["type"]!="http":
+            return await self.app(scope,receive,send)
+        headers={}
+        single={"host","origin","authorization","content-length"}
+        for k,v in scope["headers"]:
+            if k in headers and k.decode(errors="replace") in single:
+                return await JSONResponse({"code":"DUPLICATE_HEADER"},status_code=400)(scope,receive,send)
+            headers[k]=v
+        host=headers.get(b"host",b"").decode("latin-1").lower()
+        origin=headers.get(b"origin")
+        origin_txt=origin.decode("latin-1") if origin is not None else None
+        if host not in self.hosts or (origin_txt is not None and origin_txt not in self.origins):
+            return await JSONResponse({"code":"UNTRUSTED_ORIGIN_OR_HOST"},status_code=403)(scope,receive,send)
+        async def reply(status,code,extra=None):
+            safe=dict(extra or {})
+            if origin_txt in self.origins:
+                safe.update({"Access-Control-Allow-Origin":origin_txt,"Vary":"Origin"})
+            return await JSONResponse({"code":code},status_code=status,headers=safe)(scope,receive,send)
+
+        async def private_send(message):
+            if message["type"]=="http.response.start":
+                fields=message.setdefault("headers",[])
+                if not any(k==b"cache-control" for k,_ in fields):
+                    fields.append((b"cache-control",b"no-store"))
+            await send(message)
+
+        verb=scope["method"]
+        if verb!="OPTIONS" and scope["path"] not in OPEN:
+            raw=headers.get(b"authorization",b"")
+            scheme,sep,token=raw.partition(b" ")
+            principal=None
+            if sep and scheme.lower()==b"bearer":
+                for role,value in self.tokens.items():
+                    if hmac.compare_digest(token,value):
+                        principal=Principal(f"local-{role}",role)
+            if principal is None:
+                return await reply(401,"AUTHENTICATION_REQUIRED",{"WWW-Authenticate":"Bearer"})
+            scope["campusflow_principal"]=principal
+        if verb!="POST":
+            return await self.app(scope,receive,private_send)
+        limit=MAX_UPLOAD+64*1024 if scope["path"]=="/api/v1/datasets/import" else BODY_JSON_MAX
+        declared=headers.get(b"content-length")
+        if declared is not None and (len(declared)>10 or not declared.isdigit() or int(declared)>limit):
+            return await reply(413,"BODY_TOO_LARGE")
+        upload=scope["path"]=="/api/v1/datasets/import"
+        if upload:
+            if self.uploads>=2:
+                return await reply(429,"IMPORT_CONCURRENCY_LIMIT")
+            self.uploads+=1
+        try:
+            return await self.buffered(scope,receive,private_send,reply,limit)
+        finally:
+            if upload:
+                self.uploads-=1
+
+    async def buffered(self,scope,receive,send,reply,limit):
+        buf=bytearray()
+        try:
+            async with asyncio.timeout(12):
+                while True:
+                    message=await receive()
+                    if message["type"]=="http.disconnect":
+                        return
+                    chunk=message.get("body",b"")
+                    if len(buf)+len(chunk)>limit:
+                        return await reply(413,"BODY_TOO_LARGE")
+                    buf.extend(chunk)
+                    if not message.get("more_body"):
+                        break
+        except TimeoutError:
+            return await reply(408,"UPLOAD_TIMEOUT")
+        first=True
+        async def bounded_receive():
+            nonlocal first
+            if first:
+                first=False
+                return {"type":"http.request","body":bytes(buf),"more_body":False}
+            return await receive()
+        return await self.app(scope,bounded_receive,send)
+
+
+def create_app(state, *, port=8000, origins=("http://127.0.0.1:5173","http://localhost:5173"),
+               models=None, private_grants=(), inventory=None, router=None, peer_preferences=None):
+    state=Path(state)
+    tokens={role:private_read(state / f"{role}.token").strip() for role in ROLES}
+    if any(len(x)<43 for x in tokens.values()) or len(set(tokens.values()))!=3:
+        raise PermissionError("Invalid host token provisioning")
+    assignments=models or {"default":"qwen3.5:4b"}
+
+    @asynccontextmanager
+    async def lifespan(app):
+        app.state.manager=Manager(state,model_assignments=assignments,private_grants=private_grants,
+                                  inventory=inventory,router=router,peer_preferences=peer_preferences)
+        app.state.streams=asyncio.Semaphore(STREAM_COUNT)
+        try:
+            yield
+        finally:
+            await asyncio.to_thread(app.state.manager.close)
+
+    app=FastAPI(title="CampusFlow local HTTP API",version="1.0",openapi_url="/api/v1/openapi.json",
+                docs_url=None,redoc_url=None,lifespan=lifespan)
+    # The outer boundary also validates Host/Origin on preflight and early errors.
+    cors=CORSMiddleware
+    app.add_middleware(cors,allow_origins=list(origins),allow_methods=["GET","POST"],allow_headers=["Authorization","Content-Type","Last-Event-ID"],
+                       expose_headers=["Content-Disposition","X-Content-SHA256"],allow_credentials=False)
+    app.add_middleware(LocalBoundary,hosts=(f"127.0.0.1:{port}",f"localhost:{port}"),origins=origins,tokens=tokens)
+
+    @app.exception_handler(APIError)
+    def api_error(req,err):
+        return JSONResponse({"code":err.code},status_code=err.status)
+
+    @app.exception_handler(RequestValidationError)
+    def validation_error(req,err):
+        return JSONResponse({"code":"INVALID_REQUEST_SCHEMA"},status_code=422)
+
+    @app.exception_handler(Exception)
+    def generic_error(req,err):
+        return JSONResponse({"code":"BACKEND_FAILURE"},status_code=500)
+
+    def manager(req):
+        return req.app.state.manager
+
+    def actor(req,*roles):
+        identity=req.scope["campusflow_principal"]
+        if roles and identity.role not in roles:
+            raise APIError(403,"ROLE_FORBIDDEN")
+        return identity
+
+    protected=APIRouter(prefix="/api/v1",dependencies=[Security(security)],
+                       responses={401:{"model":Error},403:{"model":Error},409:{"model":Error},422:{"model":Error}})
+    writers=("operator","decision_maker")
+
+    @app.get("/api/v1/health",response_model=Health)
+    def health():
+        return {"status":"ok"}
+
+    @app.get("/api/v1/ready",response_model=Readiness)
+    def ready(req: Request,res: Response):
+        m=manager(req)
+        config=m.get_models()
+        missing=sorted(set(config["assignments"].values())-set(config["available"]))
+        available=not missing and not m.invalid_datasets
+        if not available:
+            res.status_code=503
+        return {"ready":available,"storage":"DEGRADED" if m.invalid_datasets else "READY",
+                "runtime":POLICY,"model_ready":not missing,"unavailable_models":missing}
+
+    @protected.get("/capabilities",response_model=Capabilities)
+    def capabilities(req: Request):
+        m=manager(req)
+        return {"api_version":"1.0","facade_version":VERSION,"facade_source":m.facade.source,"policy":POLICY,
+                "modes":["fresh","replan","validate_existing"],"notice":NOTICE,"active_workloads":1,"event_page_limit":PAGE,
+                "upload_max_bytes":MAX_UPLOAD,"commands":["PAUSE","RESUME","CANCEL"],
+                "human_actions":["DEFER","ABORT","RESUME"],"preferences":["MINIMIZE_GROUP_GAP"],
+                "unsupported":["protected_release","institutional_consent","remote_runtime","hard_input_mutation","multi_host_controls"],
+                "models":m.get_models()}
+
+    @protected.post("/datasets/import",response_model=ImportResult,openapi_extra={"requestBody":{"required":True,
+        "content":{"multipart/form-data":{"schema":{"type":"object","properties":{"file":{"type":"string","format":"binary"}},
+                                                      "required":["file"]}}}}})
+    async def import_dataset(req: Request):
+        actor(req,*writers)
+        if not req.headers.get("content-type","").lower().startswith("multipart/form-data;"):
+            raise APIError(422,"ZIP_MULTIPART_REQUIRED")
+        m=manager(req)
+        try:
+            async with req.form(max_files=1,max_fields=0,max_part_size=MAX_UPLOAD) as form:
+                files=form.getlist("file")
+                if len(files)!=1 or not isinstance(files[0],UploadFile):
+                    raise APIError(422,"ZIP_MULTIPART_REQUIRED")
+                upload=files[0]
+                with tempfile.NamedTemporaryFile(dir=m.state,suffix=".zip") as f:
+                    count=0
+                    while data:=await upload.read(256*1024):
+                        count+=len(data)
+                        if count>MAX_UPLOAD:
+                            raise APIError(413,"DATASET_TOO_LARGE")
+                        f.write(data)
+                    f.flush()
+                    return await asyncio.to_thread(m.import_file,Path(f.name))
+        except APIError:
+            raise
+        except Exception as exc:
+            from starlette.exceptions import HTTPException
+            if isinstance(exc,HTTPException):
+                raise APIError(422,"MALFORMED_MULTIPART") from None
+            raise
+
+    @protected.get("/imports/{import_id}",response_model=ImportResult)
+    def import_status(req: Request, import_id: Id):
+        actor(req,*writers)
+        data=manager(req).journal.get_import(import_id)
+        if data is None:
+            raise APIError(404,"IMPORT_NOT_FOUND")
+        return data
+
+    @protected.get("/datasets",response_model=list[DatasetSummary])
+    def datasets(req: Request):
+        m=manager(req)
+        return [m.dataset(m.problem(k)) for k in sorted(m.facade.datasets)]
+
+    @protected.get("/datasets/{snapshot_id}",response_model=DatasetDetail)
+    def dataset(req: Request,snapshot_id: Fingerprint):
+        actor(req,*writers)
+        m=manager(req)
+        return m.dataset(m.problem(snapshot_id),detail=True)
+
+    @protected.post("/datasets/{snapshot_id}/check-run",response_model=RunPreflightResult)
+    def check_run(req: Request,snapshot_id: Fingerprint,body: RunPreflight):
+        actor(req,*writers)
+        issues=manager(req).preflight(snapshot_id,body.mode,body.local_simulation)
+        return {"g6":"FAILED" if issues else "PASSED","blocking":[{"code":code} for _,code in issues]}
+
+    @protected.post("/runs",status_code=202,response_model=Job)
+    def start_run(req: Request,body: RunCreate):
+        return manager(req).start(actor(req,*writers),body)
+
+    @protected.get("/runs",response_model=list[RunView])
+    def runs(req: Request):
+        m=manager(req)
+        rows=[]
+        for rid in m.journal.run_ids():
+            try:
+                rows.append(m.view(rid))
+            except APIError as error:
+                if error.code not in {"CHECKPOINT_UNVERIFIED","DATASET_NOT_FOUND"}:
+                    raise
+        return rows
+
+    @protected.get("/runs/{run_id}",response_model=RunView)
+    def get_run(req: Request,run_id: Id):
+        return manager(req).view(run_id)
+
+    @protected.get("/jobs/{job_id}",response_model=Job)
+    def get_job(req: Request,job_id: Id):
+        return manager(req).job(actor(req),job_id)
+
+    @protected.get("/runs/{run_id}/events",response_model=EventPage)
+    def events(req: Request,run_id: Id,after: Annotated[int,Query(ge=0)]=0,
+               limit: Annotated[int,Query(ge=1,le=PAGE)]=PAGE):
+        return manager(req).events(run_id,after,limit)
+
+    @protected.get("/runs/{run_id}/events/stream")
+    async def sse(req: Request,run_id: Id,after: Annotated[int,Query(ge=0)]=0):
+        m=manager(req)
+        last_id=req.headers.get("last-event-id")
+        if last_id is not None:
+            if len(last_id)>12 or not last_id.isascii() or not last_id.isdecimal():
+                raise APIError(422,"INVALID_EVENT_CURSOR")
+            after=max(after,int(last_id))
+        slots=req.app.state.streams
+        if slots.locked():
+            raise APIError(429,"STREAM_LIMIT")
+        await asyncio.to_thread(m.events,run_id,after,PAGE)
+        if slots.locked():
+            raise APIError(429,"STREAM_LIMIT")
+        await slots.acquire()
+
+        async def feed():
+            cursor=after
+            ping=monotonic()
+            expires=ping+30
+            try:
+                # A non-event frame allows the browser to establish the connection immediately.
+                yield ": connected\n\n"
+                while not m.closing and monotonic()<expires and not await req.is_disconnected():
+                    page=await asyncio.to_thread(m.events,run_id,cursor,PAGE)
+                    for e in page["events"]:
+                        cursor=e["seq"]
+                        yield f"id: {cursor}\nevent: decision\ndata: {json.dumps(e,separators=(',',':'))}\n\n"
+                    if page["events"]:
+                        continue
+                    if monotonic()-ping>=5:
+                        yield ": keepalive\n\n"
+                        ping=monotonic()
+                    await asyncio.sleep(.2)
+            finally:
+                slots.release()
+        return StreamingResponse(feed(),media_type="text/event-stream",
+                                 headers={"Cache-Control":"no-store","X-Accel-Buffering":"no"})
+
+    @protected.get("/runs/{run_id}/schedule",response_model=Schedule)
+    def get_schedule(req: Request,run_id: Id):
+        actor(req,*writers)
+        return manager(req).schedule(run_id)
+
+    @protected.post("/runs/{run_id}/commands",status_code=202,response_model=Job)
+    def commands(req: Request,run_id: Id,body: Command):
+        return manager(req).command(actor(req,*writers),run_id,body)
+
+    @protected.get("/runs/{run_id}/cases/{case_id}",response_model=Case)
+    def get_case(req: Request,run_id: Id,case_id: str):
+        actor(req,*writers)
+        return manager(req).case(run_id,case_id)
+
+    @protected.post("/runs/{run_id}/cases/{case_id}/decision",status_code=202,response_model=Job)
+    def decide(req: Request,run_id: Id,case_id:str,body: Decision):
+        return manager(req).action(actor(req,"decision_maker"),run_id,body,"CASE",case_id)
+
+    @protected.post("/runs/{run_id}/feedback/preview",status_code=202,response_model=Job)
+    def preview(req: Request,run_id: Id,body: Preview):
+        return manager(req).action(actor(req,"decision_maker"),run_id,body,"PREVIEW")
+
+    @protected.post("/runs/{run_id}/feedback/approve",status_code=202,response_model=Job)
+    def approve(req: Request,run_id: Id,body: Approve):
+        return manager(req).action(actor(req,"decision_maker"),run_id,body,"APPROVE")
+
+    @protected.get("/runs/{run_id}/result",response_model=ResultView)
+    def result(req: Request,run_id: Id):
+        actor(req,*writers)
+        return manager(req).payload(run_id)[0]
+
+    @protected.get("/runs/{run_id}/export",responses={200:{"content":{"application/zip":{}}}})
+    def download(req: Request,run_id: Id):
+        actor(req,*writers)
+        m=manager(req)
+        binary=m.bundled(m.payload(run_id)[1])
+        return Response(binary,media_type="application/zip",headers={"Content-Disposition":"attachment; filename=campusflow-result.zip",
+                        "X-Content-SHA256":sha256(binary).hexdigest(),"Cache-Control":"no-store"})
+
+    @protected.get("/settings/providers",response_model=ModelSettings)
+    @protected.get("/settings/models",response_model=ModelSettings)
+    def settings(req:Request):
+        return manager(req).get_models()
+
+    app.include_router(protected)
+    return app

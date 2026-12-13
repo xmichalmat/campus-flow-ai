@@ -1,0 +1,77 @@
+{
+  "$defs": {
+    "Slot": {
+      "additionalProperties": false,
+      "properties": {
+        "day": {
+          "maximum": 6,
+          "minimum": 0,
+          "title": "Day",
+          "type": "integer"
+        },
+        "period": {
+          "minimum": 0,
+          "title": "Period",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "day",
+        "period"
+      ],
+      "title": "Slot",
+      "type": "object"
+    },
+    "Student": {
+      "additionalProperties": false,
+      "properties": {
+        "student_id": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+          "title": "Student Id",
+          "type": "string"
+        },
+        "group_id": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+          "title": "Group Id",
+          "type": "string"
+        },
+        "enrolled_section_ids": {
+          "items": {
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Enrolled Section Ids",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "unavailable_slots": {
+          "items": {
+            "$ref": "#/$defs/Slot"
+          },
+          "title": "Unavailable Slots",
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "student_id",
+        "group_id",
+        "enrolled_section_ids",
+        "unavailable_slots"
+      ],
+      "title": "Student",
+      "type": "object"
+    }
+  },
+  "items": {
+    "$ref": "#/$defs/Student"
+  },
+  "minItems": 1,
+  "type": "array",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:campusflowai:1.0:students.json"
+}

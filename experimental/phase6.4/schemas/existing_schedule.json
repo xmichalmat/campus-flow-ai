@@ -1,0 +1,51 @@
+{
+  "$defs": {
+    "Existing": {
+      "additionalProperties": false,
+      "properties": {
+        "day": {
+          "maximum": 6,
+          "minimum": 0,
+          "title": "Day",
+          "type": "integer"
+        },
+        "period": {
+          "minimum": 0,
+          "title": "Period",
+          "type": "integer"
+        },
+        "event_id": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+          "title": "Event Id",
+          "type": "string"
+        },
+        "room_id": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+          "title": "Room Id",
+          "type": "string"
+        },
+        "locked": {
+          "title": "Locked",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "day",
+        "period",
+        "event_id",
+        "room_id",
+        "locked"
+      ],
+      "title": "Existing",
+      "type": "object"
+    }
+  },
+  "items": {
+    "$ref": "#/$defs/Existing"
+  },
+  "type": "array",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:campusflowai:1.0:existing_schedule.json"
+}

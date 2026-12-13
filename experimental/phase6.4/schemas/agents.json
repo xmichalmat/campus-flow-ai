@@ -1,0 +1,83 @@
+{
+  "$defs": {
+    "Agent": {
+      "additionalProperties": false,
+      "properties": {
+        "agent_id": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+          "title": "Agent Id",
+          "type": "string"
+        },
+        "group_id": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+          "title": "Group Id",
+          "type": "string"
+        },
+        "home_building_id": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+          "title": "Home Building Id",
+          "type": "string"
+        },
+        "theme": {
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Theme",
+          "type": "string"
+        },
+        "memberships": {
+          "items": {
+            "$ref": "#/$defs/Membership"
+          },
+          "title": "Memberships",
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "agent_id",
+        "group_id",
+        "home_building_id",
+        "theme",
+        "memberships"
+      ],
+      "title": "Agent",
+      "type": "object"
+    },
+    "Membership": {
+      "additionalProperties": false,
+      "properties": {
+        "course_id": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+          "title": "Course Id",
+          "type": "string"
+        },
+        "priority": {
+          "enum": [
+            "P",
+            "PV",
+            "V"
+          ],
+          "title": "Priority",
+          "type": "string"
+        }
+      },
+      "required": [
+        "course_id",
+        "priority"
+      ],
+      "title": "Membership",
+      "type": "object"
+    }
+  },
+  "items": {
+    "$ref": "#/$defs/Agent"
+  },
+  "minItems": 1,
+  "type": "array",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:campusflowai:1.0:agents.json"
+}

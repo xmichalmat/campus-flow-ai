@@ -1,0 +1,7 @@
+origins = ["http://127.0.0.1:5173", "http://localhost:5173"]
+
+[models]
+default = "qwen3.5:4b"
+QUALITY_STRATEGY = "qwen3.5:4b"
+PREFERENCE = "qwen3.5:4b"
+PEER = "qwen3.5:4b"

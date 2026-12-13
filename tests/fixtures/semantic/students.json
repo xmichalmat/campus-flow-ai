@@ -1,0 +1,1 @@
+[{"student_id":"s1","group_id":"cohort:Host","enrolled_section_ids":["section:H","section:G"],"unavailable_slots":[]},{"student_id":"s2","group_id":"cohort:Guest","enrolled_section_ids":["section:G"],"unavailable_slots":[]},{"student_id":"aux-student","group_id":"cohort:Guest","enrolled_section_ids":["section:Aux"],"unavailable_slots":[]}]

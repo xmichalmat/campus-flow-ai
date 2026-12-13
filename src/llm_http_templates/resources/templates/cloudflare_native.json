@@ -1,0 +1,42 @@
+{
+  "schema_version": "1",
+  "provider": "cloudflare",
+  "method": "POST",
+  "url": "https://api.cloudflare.com/client/v4/accounts/##$ACC_ID##/ai/run/##$MODEL##",
+  "headers": {
+    "Content-Type": "application/json",
+    "Authorization": "Bearer ##$API_KEY##"
+  },
+  "body": {
+    "messages": "##$MESSAGES_JSON##"
+  },
+  "required": [
+    "MODEL",
+    "MESSAGES_JSON",
+    "API_KEY",
+    "ACC_ID"
+  ],
+  "optional_placeholders": [
+    "MAX_TOKENS_JSON",
+    "TEMPERATURE_JSON"
+  ],
+  "optional_body_fields": {
+    "max_tokens": "MAX_TOKENS_JSON",
+    "temperature": "TEMPERATURE_JSON"
+  },
+  "defaults": {
+    "MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "MESSAGES_JSON": [
+      {
+        "role": "user",
+        "content": "Hello"
+      }
+    ]
+  },
+  "timeout_s": 60.0,
+  "expected_response": "application/json",
+  "response_extraction": {
+    "final_text": "result.response"
+  },
+  "documentation": "https://developers.cloudflare.com/workers-ai/models/llama-3.3-70b-instruct-fp8-fast/"
+}

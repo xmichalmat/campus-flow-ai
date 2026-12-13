@@ -1,0 +1,128 @@
+{
+  "$defs": {
+    "Equipment": {
+      "additionalProperties": false,
+      "properties": {
+        "pc_count": {
+          "minimum": 0,
+          "title": "Pc Count",
+          "type": "integer"
+        },
+        "chemistry_count": {
+          "minimum": 0,
+          "title": "Chemistry Count",
+          "type": "integer"
+        },
+        "electro_count": {
+          "minimum": 0,
+          "title": "Electro Count",
+          "type": "integer"
+        },
+        "isolated_circuit": {
+          "title": "Isolated Circuit",
+          "type": "boolean"
+        },
+        "board": {
+          "enum": [
+            "NONE",
+            "WHITEBOARD",
+            "SMART"
+          ],
+          "title": "Board",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pc_count",
+        "chemistry_count",
+        "electro_count",
+        "isolated_circuit",
+        "board"
+      ],
+      "title": "Equipment",
+      "type": "object"
+    },
+    "Room": {
+      "additionalProperties": false,
+      "properties": {
+        "room_id": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+          "title": "Room Id",
+          "type": "string"
+        },
+        "building_id": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+          "title": "Building Id",
+          "type": "string"
+        },
+        "room_type": {
+          "enum": [
+            "BASIC",
+            "COMPUTER",
+            "CHEMISTRY",
+            "ELECTRO"
+          ],
+          "title": "Room Type",
+          "type": "string"
+        },
+        "capacity": {
+          "minimum": 1,
+          "title": "Capacity",
+          "type": "integer"
+        },
+        "equipment": {
+          "$ref": "#/$defs/Equipment"
+        },
+        "unavailable_slots": {
+          "items": {
+            "$ref": "#/$defs/Slot"
+          },
+          "title": "Unavailable Slots",
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "room_id",
+        "building_id",
+        "room_type",
+        "capacity",
+        "equipment",
+        "unavailable_slots"
+      ],
+      "title": "Room",
+      "type": "object"
+    },
+    "Slot": {
+      "additionalProperties": false,
+      "properties": {
+        "day": {
+          "maximum": 6,
+          "minimum": 0,
+          "title": "Day",
+          "type": "integer"
+        },
+        "period": {
+          "minimum": 0,
+          "title": "Period",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "day",
+        "period"
+      ],
+      "title": "Slot",
+      "type": "object"
+    }
+  },
+  "items": {
+    "$ref": "#/$defs/Room"
+  },
+  "minItems": 1,
+  "type": "array",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:campusflowai:1.0:rooms.json"
+}

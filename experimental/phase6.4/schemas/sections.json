@@ -1,0 +1,58 @@
+{
+  "$defs": {
+    "Section": {
+      "additionalProperties": false,
+      "properties": {
+        "section_id": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+          "title": "Section Id",
+          "type": "string"
+        },
+        "course_id": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+          "title": "Course Id",
+          "type": "string"
+        },
+        "group_ids": {
+          "items": {
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Group Ids",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "allowed_room_ids": {
+          "items": {
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Allowed Room Ids",
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "section_id",
+        "course_id",
+        "group_ids",
+        "allowed_room_ids"
+      ],
+      "title": "Section",
+      "type": "object"
+    }
+  },
+  "items": {
+    "$ref": "#/$defs/Section"
+  },
+  "minItems": 1,
+  "type": "array",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:campusflowai:1.0:sections.json"
+}

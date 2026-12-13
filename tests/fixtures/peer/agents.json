@@ -1,0 +1,1 @@
+[{"agent_id":"owner:Host","group_id":"cohort:Host","home_building_id":"East","theme":"Host","memberships":[{"course_id":"course:H","priority":"PV"},{"course_id":"course:G","priority":"PV"}]},{"agent_id":"owner:Guest","group_id":"cohort:Guest","home_building_id":"East","theme":"Guest","memberships":[{"course_id":"course:G","priority":"PV"}]}]

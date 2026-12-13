@@ -1,0 +1,87 @@
+{
+  "$defs": {
+    "Course": {
+      "additionalProperties": false,
+      "properties": {
+        "course_id": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+          "title": "Course Id",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "Name",
+          "type": "string"
+        },
+        "owner_agent_id": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+          "title": "Owner Agent Id",
+          "type": "string"
+        },
+        "teacher_id": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+          "title": "Teacher Id",
+          "type": "string"
+        },
+        "room_type": {
+          "enum": [
+            "BASIC",
+            "COMPUTER",
+            "CHEMISTRY",
+            "ELECTRO"
+          ],
+          "title": "Room Type",
+          "type": "string"
+        },
+        "blocks_per_section": {
+          "minimum": 1,
+          "title": "Blocks Per Section",
+          "type": "integer"
+        },
+        "distinct_days": {
+          "title": "Distinct Days",
+          "type": "boolean"
+        },
+        "parent_course_id": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+          "title": "Parent Course Id",
+          "type": "string"
+        },
+        "activity_type": {
+          "enum": [
+            "lecture",
+            "exercise",
+            "seminar",
+            "laboratory",
+            "other"
+          ],
+          "title": "Activity Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "course_id",
+        "name",
+        "owner_agent_id",
+        "teacher_id",
+        "room_type",
+        "blocks_per_section",
+        "distinct_days"
+      ],
+      "title": "Course",
+      "type": "object"
+    }
+  },
+  "items": {
+    "$ref": "#/$defs/Course"
+  },
+  "minItems": 1,
+  "type": "array",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:campusflowai:1.0:courses.json"
+}
