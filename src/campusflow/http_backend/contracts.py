@@ -1,7 +1,7 @@
 """HTTP v1 request and response types."""
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 Id = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")]
 Fingerprint = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
@@ -46,6 +46,29 @@ class Command(Revision):
 
 class Decision(Revision):
     action: Literal["DEFER", "ABORT", "RESUME"]
+
+
+class CaseWorkRequest(Revision):
+    action: Literal["DIAGNOSE", "ADVISE", "START_NEW_ROUND", "CONTINUE_ROUND", "APPLY_CANDIDATE", "EXCLUDE_FOR_MANUAL_WORK"]
+    board_hash: Fingerprint
+    reference_id: Fingerprint | None = None
+    confirmed: bool = False
+    event_ids: Annotated[list[Annotated[str, StringConstraints(min_length=1,max_length=160)]], Field(max_length=12)] = Field(default_factory=list)
+    reason: Annotated[str, StringConstraints(max_length=400)] = ""
+
+    @model_validator(mode="after")
+    def explicit_scope(self):
+        if self.action in {"DIAGNOSE", "ADVISE"}:
+            if self.reference_id or self.event_ids or self.confirmed or self.reason:
+                raise ValueError("a diagnostic request carries no mutation fields")
+        elif not self.confirmed or not self.reference_id:
+            raise ValueError("mutation requires explicit confirmation and exact reference")
+        if self.action=="EXCLUDE_FOR_MANUAL_WORK":
+            if not self.event_ids or not self.reason.strip() or len(self.event_ids)!=len(set(self.event_ids)):
+                raise ValueError("a review scope requires its exact event set and a reason")
+        elif self.event_ids:
+            raise ValueError("event scope is only accepted for manual disposition")
+        return self
 
 
 class Preview(Revision):
@@ -197,6 +220,7 @@ class RunView(Strict):
     open_cases: list[dict]
     configured_options: dict
     preference_result: dict | None
+    scope_review: dict | None = None
 
 
 class Event(Strict):
@@ -240,6 +264,16 @@ class Case(Strict):
     reason: str | None
     history: list[dict]
     remaining_operations: int
+    board_hash: Fingerprint
+    recovery_group: list[str] = Field(default_factory=list)
+    round_history: list[dict] = Field(default_factory=list)
+    current_round: dict | None = None
+    evidence: dict | None = None
+    evidence_stale: bool = False
+    panel: dict | None = None
+    global_budget: dict = Field(default_factory=dict)
+    work_status: str | None = None
+    read_only: bool = False
 
 
 class ResultView(Strict):

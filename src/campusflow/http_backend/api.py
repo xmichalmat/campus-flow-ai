@@ -24,7 +24,7 @@ from campusflow.phase6_8.service import VERSION, NOTICE
 from .bulk import Bulk, BulkBuild, BulkControl, BulkReview
 from .bulk_archive import MAX_DOCUMENTS, BulkArchiveError
 from .contracts import (
-    Approve, Capabilities, Case, Command, DatasetDetail, DatasetSummary, Decision, Error, EventPage, Fingerprint,
+    Approve, Capabilities, Case, CaseWorkRequest, Command, DatasetDetail, DatasetSummary, Decision, Error, EventPage, Fingerprint,
     Health, Id, ImportResult, Job, ModelSettings, Preview, Readiness, RequestId, ResultView, RunCreate, RunView, Schedule,
     RunPreflight, RunPreflightResult, SimulationConsent, SimulationRevocation,
 )
@@ -233,7 +233,7 @@ def create_app(state, *, port=8000, origins=("http://127.0.0.1:5173","http://loc
         return {"api_version":"1.0","facade_version":VERSION,"facade_source":m.facade.source,"policy":POLICY,
                 "modes":["fresh","replan","validate_existing"],"notice":NOTICE,"active_workloads":1,"event_page_limit":PAGE,
                 "upload_max_bytes":MAX_UPLOAD,"commands":["PAUSE","RESUME","CANCEL"],
-                "human_actions":["DEFER","ABORT","RESUME"],"preferences":["MINIMIZE_GROUP_GAP"],
+                "human_actions":m.facade.capabilities()["human_actions"],"preferences":["MINIMIZE_GROUP_GAP"],
                 "unsupported":["protected_release","institutional_consent","remote_runtime","hard_input_mutation","multi_host_controls"],
                 "models":m.get_models()}
 
@@ -385,6 +385,10 @@ def create_app(state, *, port=8000, origins=("http://127.0.0.1:5173","http://loc
     @protected.post("/runs/{run_id}/cases/{case_id}/decision",status_code=202,response_model=Job)
     def decide(req: Request,run_id: Id,case_id:str,body: Decision):
         return manager(req).action(actor(req,"decision_maker"),run_id,body,"CASE",case_id)
+
+    @protected.post("/runs/{run_id}/cases/{case_id}/work",status_code=202,response_model=Job)
+    def case_work(req: Request,run_id: Id,case_id: str,body: CaseWorkRequest):
+        return manager(req).case_work(actor(req,"decision_maker"),run_id,case_id,body)
 
     @protected.post("/runs/{run_id}/feedback/preview",status_code=202,response_model=Job)
     def preview(req: Request,run_id: Id,body: Preview):

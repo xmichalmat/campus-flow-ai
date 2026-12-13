@@ -273,3 +273,25 @@ def test_fifth_solver_opportunity_can_commit(tmp_path):
     line["failures"]=4
     outcome=r.probe(k,r.missing(line),Terms(objective="FEASIBILITY"),{"source":"HOST"},stage="OWNER_SOLVE")
     assert outcome=="COMMITTED" and not r.missing(line) and line["failures"]==4
+
+
+def test_exhausted_handoff_does_not_repeat_legacy_resume(tmp_path):
+    from campusflow.phase6_4.service import Checkpoints, Principal
+    from campusflow.phase6_8.service import HybridBackend
+    p, _ = open_case(tmp_path)
+    policy = HostPolicy(p.snapshot.fingerprint, PURPOSE, "synthetic")
+    checkpoints = Checkpoints(tmp_path / "cases", b"u" * 32)
+    service = HybridBackend(checkpoints, local_policies={policy.fingerprint: policy}, models={})
+    principal = Principal("decision-test", "decision_maker")
+    fp = service.import_dataset(principal, "experimental/phase6.4/demo")["fingerprint"]
+    run = service.start(principal, fp, "replan", config=Config(fallback=False))
+    row = checkpoints.read(run)
+    case = row["cases"][0]
+    row["runtime"]["lines"][case["lineage"]]["failures"] = 5
+    case.update(failed_attempts=5, remaining_attempts=0)
+    checkpoints.write(row)
+    before = checkpoints.read(run)
+    with pytest.raises(ValueError, match="RECOVERY_ROUND_AUTHORIZATION_REQUIRED"):
+        service.decision(principal, run, case_id=case["lineage"], action="RESUME",
+                         expected_seq=len(before["runtime"]["events"]))
+    assert checkpoints.read(run) == before

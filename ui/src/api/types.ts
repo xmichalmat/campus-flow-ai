@@ -263,7 +263,39 @@ export interface Alternative {
   verification: 'VERIFIED' | 'UNVERIFIED' | 'FAILED';
   rejected?: boolean;
 }
+export type CaseWorkAction = 'DIAGNOSE' | 'ADVISE' | 'START_NEW_ROUND' | 'CONTINUE_ROUND' | 'APPLY_CANDIDATE' | 'EXCLUDE_FOR_MANUAL_WORK';
+export interface CaseWorkInput {
+  action: CaseWorkAction; expected_seq: number; expected_revision: number; board_hash: string;
+  reference_id?: string; confirmed?: boolean; event_ids?: string[]; reason?: string; request_id?: string;
+}
+interface RecoveryAssignment { event_id: string; day: number; period: number; room_id: string }
+interface RecoveryEvent { event_id: string; name: string; owner: string; placements: number; locked: boolean; rules?: string[] }
+interface RecoveryRound { round_id: string; round_number: number; allowance: number; failures: number; status: string }
+export interface ScopeReview {
+  original_total: number; active_total: number; assigned: number; required_manual: number; active_valid: boolean;
+  events: string[]; remaining_active: string[]; parent_run_id: Id;
+}
+export interface RecoveryEvidence {
+  packet_id: string; targets: RecoveryEvent[]; blockers: RecoveryEvent[]; parties: string[];
+  attempts: { status: string; scope: string[]; revision: number; solver_limit: number }[];
+  candidates: { candidate_id: string; kind: string; newly_assigned: number; remaining: number; moves: number;
+    students: number; teachers: number; gap_delta: number; travel_delta: number; required_owners: string[]; executable: boolean;
+    before_after: { event_id: string; before: RecoveryAssignment | null; after: RecoveryAssignment }[] }[];
+  exclusions: (Omit<ScopeReview, 'parent_run_id'> & { proposal_id: string; name: string; owner: string;
+    assigned_events: string[]; eligible: boolean; blockers: string[]; students: number; required_owners: string[] })[];
+  next_round: { plan_id: string; scopes: { scope: string[]; avoid: [number,number][]; seconds: number }[] } | null;
+}
+export interface CaseRecovery {
+  seq: number; board_hash: string; recovery_group: string[]; round_history: RecoveryRound[]; current_round: RecoveryRound | null;
+  global_budget: { operations?: number; calls?: number; seconds?: number }; work_status: string | null;
+  read_only: boolean; evidence: RecoveryEvidence | null; evidence_stale: boolean;
+  panel: { status: string; recommendation: string | null; baseline: string; differs_from_baseline?: boolean;
+    evidence?: Record<string, { metric: string; value: unknown }>;
+    votes: { role: string; status: string; configured_model?: string; actual_model?: string; candidate_id?: string; supporting_fact_ids?: string[] }[] } | null;
+}
+
 export interface CaseDossier {
+  recovery?: CaseRecovery;
   case: ConflictCase;
   run_id: Id;
   board_revision: number;
@@ -330,6 +362,7 @@ export interface RunResult {
   files: ResultFile[];
   exportAvailable?: boolean;
   qualityReport?: Record<string, unknown> | null;
+  scopeReview?: ScopeReview | null;
 }
 
 // ---------- Provisional UI 1.1 mock extensions (manual move proposal & assistant mock) ----------
@@ -408,6 +441,7 @@ export interface Api {
   // Live stream after the given cursor. Returns an unsubscribe function.
   subscribe(run_id: Id, after_seq: number, onEvent: (e: RunEvent) => void, onDisconnect: () => void): () => void;
   sendCommand(run_id: Id, cmd: { command: 'STOP'; request_id: string }): Promise<{ accepted: boolean }>; // POST /runs/{run_id}/commands
+  caseWork?(run_id: Id, case_id: Id, input: CaseWorkInput & { request_id: string }): Promise<{ status: string; child_run_id?: Id }>;
   getCase(run_id: Id, case_id: Id): Promise<CaseDossier>; // GET /runs/{run_id}/cases/{case_id}
   decide(run_id: Id, case_id: Id, req: DecisionRequest): Promise<DecisionReply>; // POST .../decision
   listFeedback(run_id: Id): Promise<Feedback[]>;

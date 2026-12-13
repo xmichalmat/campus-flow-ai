@@ -353,6 +353,12 @@ export function ResultScreen({ initialRunId }: { initialRunId?: Id }) {
         </div>
       </div>
 
+      {res.scopeReview && <Notice tone="warn">Upravený rozsah · {res.scopeReview.assigned}/{res.scopeReview.active_total} přiřazeno.
+        {' '}{res.scopeReview.required_manual} z {res.scopeReview.original_total} původních událostí vyžaduje ruční dořešení.
+        <details><summary>Události k ručnímu dořešení</summary><ul>{res.scopeReview.events.map(event => <li key={event}>{event}</li>)}</ul></details>
+        <a href={`#/result/${encodeURIComponent(res.scopeReview.parent_run_id)}`}>Původní běh</a>
+      </Notice>}
+
       {done.length > 1 && (
         <div className="field">
           <label htmlFor="run-pick">{t.result.runPicker}</label>

@@ -1,4 +1,5 @@
 """Versioned in-process facade for the single local hybrid product policy."""
+from copy import deepcopy
 from dataclasses import asdict
 from contextlib import contextmanager
 import fcntl
@@ -10,18 +11,21 @@ from threading import RLock
 from uuid import uuid4
 
 from campusflow.phase6_4.checker import validate_schedule
-from campusflow.phase6_4.planning import Board
+from campusflow.phase6_4.planning import Board, fingerprint
 from campusflow.phase6_4.service import Backend, VERSION as CHECKPOINT_ENVELOPE, export
 from campusflow.phase6_4.solver import Result, solve
 from campusflow.phase6_5.policy import PURPOSE
 
+from .casework import CaseWork, CaseWorkError, authorization, case_rows, members_for, base_failures
 from .engine import POLICY, Config, assignments, digest
+from .panel import run_panel
 from .interactive import InteractiveRuntime
 from .quality import participation, quality
 from .semantics import INJECTION_PATTERNS, Preference, apply_gap, preview_gap
 
 VERSION="campusflow-ui/1.1-local-hybrid"
-LEGACY_READ_SOURCE="a65dff27d153edb4cb75db3c062273cc61df21ff1ccf9dba81e69f30dda8cfd3"
+LEGACY_READ_SOURCES={"a65dff27d153edb4cb75db3c062273cc61df21ff1ccf9dba81e69f30dda8cfd3",
+                     "5fcbc0e20ba2f5ea339bc3abdd45e0cd2a7130ef2dc11e9f36ed29026ba9bd9a"}
 NOTICE=("Lokální výzkumná simulace — souhlasy agentů jsou simulovány podle experimentální politiky. "
         "Výsledný rozvrh nepředstavuje schválený univerzitní rozvrh.")
 
@@ -44,7 +48,8 @@ class HybridBackend(Backend):
         return {"version":VERSION,"modes":["fresh","replan","validate_existing"],"engines":[POLICY],
                 "pause":"cooperative","resume":True,"cancel":"cooperative","checkpoint":"HMAC",
                 "unsupported":["protected_release","institutional_consent","remote_runtime","hard_input_mutation"],
-                "preferences":["MINIMIZE_GROUP_GAP"],"human_actions":["DEFER","ABORT","RESUME"],
+                "preferences":["MINIMIZE_GROUP_GAP"],"human_actions":["DEFER","ABORT","RESUME","DIAGNOSE","ADVISE",
+                    "START_NEW_ROUND","CONTINUE_ROUND","APPLY_CANDIDATE","EXCLUDE_FOR_MANUAL_WORK"],
                 "transport":"in-process","portal_notice":NOTICE}
 
     def prepare(self,principal,fingerprint,mode,*,config=Config(),engine=POLICY):
@@ -76,7 +81,7 @@ class HybridBackend(Backend):
 
     def _read(self,run_id):
         row=self.checkpoints.read(run_id)
-        if (row.get("facade")!=VERSION or row.get("policy")!=POLICY or row.get("source") not in {self.source,LEGACY_READ_SOURCE}
+        if (row.get("facade")!=VERSION or row.get("policy")!=POLICY or row.get("source") not in LEGACY_READ_SOURCES | {self.source}
                 or row.get("peer_config")!=digest(self.peer_preferences.get(row["dataset"],{}))):
             raise ValueError("incompatible runtime checkpoint")
         return row
@@ -107,6 +112,9 @@ class HybridBackend(Backend):
                 raise ValueError("execution of legacy checkpoint requires its original application version")
             if run_id in self.active or r["status"] not in {"READY","RUNNING","PAUSED","HUMAN_HANDOFF"}:
                 raise ValueError("run not executable")
+            if r.get("runtime") and (r["status"]=="HUMAN_HANDOFF" or r.get("case_work")) and any(
+                    base_failures(r["runtime"],members_for(r["runtime"],c["lineage"]))>=5 for c in r.get("cases",[])):
+                raise CaseWorkError("RECOVERY_ROUND_AUTHORIZATION_REQUIRED")
             p=self._problem(r["dataset"])
             self.active.add(run_id)
             self.controls.pop(run_id,None)
@@ -134,6 +142,87 @@ class HybridBackend(Backend):
             with self.lock:
                 self.active.discard(run_id)
                 self.controls.pop(run_id,None)
+
+    def case_work(self, principal, run_id, case_id, request):
+        self._authorize(principal,{"decision_maker"})
+        with self._execution_lock(run_id):
+            return self._case_work(principal,run_id,case_id,request)
+
+    def _case_work(self, principal, run_id, case_id, request):
+        with self.lock:
+            row = self._read(run_id)
+            if row["source"]!=self.source:
+                raise CaseWorkError("LEGACY_CHECKPOINT_READ_ONLY")
+            if (row["status"]!="HUMAN_HANDOFF" or run_id in self.active or
+                    case_id not in {c["lineage"] for c in row.get("cases",[])}):
+                raise CaseWorkError("CASE_NOT_PENDING")
+            p = self._problem(row["dataset"])
+            state = row["runtime"]
+            board_hash = state["history"][-1]["hash"] if state["history"] else fingerprint(p.locks.values())
+            if (request.expected_seq, request.expected_revision, request.board_hash)!=(len(state["events"]),len(state["history"]),board_hash):
+                raise CaseWorkError("STALE_CASE_EVIDENCE")
+            self.active.add(run_id)
+            self.controls.pop(run_id,None)
+        try:
+            # Keep the on-disk main run at HUMAN_HANDOFF while this single worker
+            # performs bounded case work. Every reservation is separately signed.
+            row["case_work"]={"action":request.action,"request_id":request.request_id}
+            self.checkpoints.write(row)
+            def persist(value):
+                row["runtime"]=value
+                self.checkpoints.write(row)
+            runtime=InteractiveRuntime(p,self._agents(p),peer_preferences=self.peer_preferences.get(row["dataset"]),
+                config=Config(**row["config"]),mode=row["mode"],router=self.router,run_id=run_id,models=self.models,
+                checkpoint=state,write=persist,stop=lambda:self.controls.get(run_id))
+            work=CaseWork(runtime,case_id)
+            receipt=authorization(principal,request_id=request.request_id,case_id=case_id,seq=request.expected_seq,
+                revision=request.expected_revision,board_hash=board_hash,action=request.action,reference=request.reference_id,
+                reason=request.reason)
+            if request.action=="DIAGNOSE":
+                packet=work.diagnose()
+                answer={"status":packet["status"],"packet_id":packet["packet_id"]}
+            elif request.action=="ADVISE":
+                panel=run_panel(work)
+                answer={"status":panel["status"],"packet_id":panel["packet_id"]}
+            elif request.action in {"START_NEW_ROUND","CONTINUE_ROUND"}:
+                answer=work.round(request.reference_id,receipt,continuation=request.action=="CONTINUE_ROUND")
+            elif request.action=="APPLY_CANDIDATE":
+                row.setdefault("case_authorizations",[]).append(receipt)
+                answer=work.apply(request.reference_id)
+            else:
+                scoped,retained=work.approve_exclusion(request.reference_id,request.event_ids)
+                child_id=self.scope_child_id(run_id,request.request_id,principal.actor)
+                proof=scoped|{"authorization":receipt,"scope_fingerprint":digest([row["dataset"],board_hash,scoped["events"]]),
+                              "dataset_fingerprint":row["dataset"],"parent_run_id":run_id,
+                              "disposition":"DEFERRED_FOR_MANUAL_SCHEDULING","original_complete":False}
+                child=deepcopy(row)
+                child.update(run_id=child_id,parent_run_id=run_id,scope_review=proof,cases=[],previews={},approvals=[],
+                             termination="SCOPED_REVIEW",case_work=None)
+                self._finish(child,retained,"SCOPED_REVIEW",row.get("participation"),p)
+                row.setdefault("scope_children",[]).append({"run_id":child_id,"receipt":receipt,"scope":proof["scope_fingerprint"]})
+                runtime.event("MANUAL_SCOPE_DEFERRED",source="HUMAN",lineage=case_id,status="SCOPED_REVIEW",
+                              request_id=request.request_id,scope_size=len(scoped["events"]))
+                runtime.save()
+                answer={"status":"SCOPED_REVIEW","child_run_id":child_id}
+            row["cases"]=case_rows(runtime)
+            row["case_work"]=None
+            final=validate_schedule(p,runtime.board.state)
+            state="DONE" if final.valid else "HUMAN_HANDOFF"
+            row["termination"]="FEASIBLE" if final.valid else row.get("termination")
+            self._finish(row,runtime.board.state,state,participation(runtime,{"valid":final.valid,"cases":row["cases"]}),p)
+            return answer | {"cancelled":bool(runtime.stop()),"run_status":state}
+        except CaseWorkError:
+            row["case_work"]=None
+            self.checkpoints.write(row)
+            raise
+        finally:
+            with self.lock:
+                self.active.discard(run_id)
+                self.controls.pop(run_id,None)
+
+    @staticmethod
+    def scope_child_id(run_id, request_id, actor):
+        return digest(["manual-review", run_id, actor, request_id])[:32]
 
     def _finish(self,r,schedule,status,participation_row,p):
         check=validate_schedule(p,schedule)
@@ -200,8 +289,13 @@ class HybridBackend(Backend):
             if (row["status"]!="HUMAN_HANDOFF" or run_id in self.active or
                 expected_seq!=len(row["runtime"]["events"]) or case_id not in {c["lineage"] for c in row.get("cases",[])}):
                 raise ValueError("stale human decision")
+            if row["source"]!=self.source:
+                raise CaseWorkError("LEGACY_CHECKPOINT_READ_ONLY")
             if action not in {"DEFER","ABORT","RESUME"}:
                 raise ValueError("unsupported human decision")
+            if action=="RESUME" and any(base_failures(row["runtime"],members_for(row["runtime"],case["lineage"]))>=5
+                                       for case in row["cases"]):
+                raise CaseWorkError("RECOVERY_ROUND_AUTHORIZATION_REQUIRED")
             if action in {"DEFER","ABORT"}:
                 row["status"]="PAUSED" if action=="DEFER" else "CANCELLED"
             row.setdefault("human_actions",[]).append({"case":case_id,"seq":expected_seq,"action":action})

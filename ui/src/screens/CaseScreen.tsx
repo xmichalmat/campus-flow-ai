@@ -9,6 +9,7 @@ import { Badge, Dev, Dl, ICON, Notice, Panel, TableScroll, val, type Tone } from
 import { label, NA, slotText, t } from '../i18n';
 import { errorText, leaveRun, newId, useStore } from '../store';
 import { CASE_TONE } from './MonitorScreen';
+import { RecoveryCase } from './RecoveryCase';
 
 const REPLY_TONE: Record<DecisionReply['outcome'], 'ok' | 'warn' | 'danger'> = { ACCEPTED: 'ok', REQUIRES_NEW_RUN: 'warn', STALE_REVISION: 'warn', REJECTED: 'danger', FORBIDDEN: 'danger' };
 const DECISION_TONE: Record<string, Tone> = { ACCEPTED: 'info', VERIFYING: 'info', APPLIED: 'ok', REJECTED: 'danger', REQUIRES_NEW_RUN: 'warn' };
@@ -64,6 +65,9 @@ export function CaseScreen({ caseId }: { caseId: string }) {
   const back = <a className="btn" href="#/planning"><ArrowLeft size={16} aria-hidden /> {t.caseDetail.backToMonitoring}</a>;
   if (error && !dos) return <div className="page">{back}<Notice tone="danger">{t.caseDetail.loadFailed(error)}</Notice></div>;
   if (!dos) return <div className="page">{back}<div className="skeleton" role="status" aria-label={t.caseDetail.loading} /></div>;
+
+  if (dos.recovery) return <RecoveryCase key={dos.case.case_id} dossier={dos} dataset={ds}
+    onRefresh={() => setTick(n=>n+1)} disconnected={s.connection!=='online'} />;
 
   const c = dos.case;
   const waiting = c.status === 'WAITING_FOR_HUMAN';

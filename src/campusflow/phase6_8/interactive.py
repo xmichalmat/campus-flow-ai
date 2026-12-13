@@ -17,7 +17,7 @@ class InteractiveRuntime(Runtime):
             stage=checkpoint["inflight"]["stage"]
             reserved=cfg.request_seconds*2 if stage=="SEMANTIC_COALITION" else (
                 cfg.solver_seconds if stage.endswith("_SOLVE") or checkpoint["inflight"].get("line") else cfg.request_seconds)
-            checkpoint["elapsed"]+=reserved
+            checkpoint["elapsed"]+=checkpoint["inflight"].get("seconds",reserved)
         super().__init__(*args,**kwargs)
         self.s.setdefault("lineage_groups",{})
         self._synchronize_groups()
@@ -43,7 +43,7 @@ class InteractiveRuntime(Runtime):
             del links[key]
         links[min(members)]=sorted(members)
         for key in members:
-            self.s["lines"][key]["failures"]=min(5,spent)
+            self.s["lines"][key]["failures"]=spent
 
     def infer(self,actor,stage,choices,packet,prompt,*,deadline=None):
         decision=super().infer(actor,stage,choices,packet,prompt,deadline=deadline)

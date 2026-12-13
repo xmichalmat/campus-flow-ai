@@ -17,10 +17,12 @@ import httpx
 from campusflow.phase6_4.checker import validate_schedule
 from campusflow.phase6_4.domain import ADAPTERS, Assignment
 from campusflow.phase6_4.importer import load, validate
+from campusflow.phase6_4.planning import fingerprint
 from campusflow.phase6_4.service import Checkpoints, Principal, export
 from campusflow.phase6_4.solver import Result
 from campusflow.phase6_5.policy import PURPOSE, HostPolicy
 from campusflow.phase6_6.transport import CampaignLedger, ModelSpec, Phase66Router
+from campusflow.phase6_8.casework import CaseWorkError, members_for, rounds_for, same_board, visible_packet
 from campusflow.phase6_8.engine import POLICY, Config
 from campusflow.phase6_8.service import HybridBackend, NOTICE
 
@@ -32,11 +34,11 @@ from .storage import Journal, fsync_directory, private_directory, private_read
 
 ROOT = Path(__file__).resolve().parents[3]
 MAX_UPLOAD = 16 * 1024 * 1024
-TERMINAL = {"DONE", "CANCELLED", "VALIDATED_EXISTING", "EXISTING_SCHEDULE_REQUIRED"}
+TERMINAL = {"DONE", "CANCELLED", "SCOPED_REVIEW", "VALIDATED_EXISTING", "EXISTING_SCHEDULE_REQUIRED"}
 LIFECYCLE = {"READY":"READY", "RUNNING":"RUNNING", "PAUSED_PENDING":"PAUSING", "CANCELLED_PENDING":"STOPPING",
              "PAUSED":"PAUSED", "CANCELLED":"STOPPED", "HUMAN_HANDOFF":"WAITING_FOR_HUMAN", "DONE":"FINISHED",
              "VALIDATED_EXISTING":"FINISHED", "EXISTING_SCHEDULE_REQUIRED":"FAILED",
-             "INTERRUPTED":"INTERRUPTED", "FAILED":"FAILED"}
+             "INTERRUPTED":"INTERRUPTED", "SCOPED_REVIEW":"FINISHED", "FAILED":"FAILED"}
 
 
 class APIError(Exception):
@@ -293,12 +295,15 @@ class Manager:
         for job in self.journal.unfinished():
             body=json.loads(job["body"])
             rid=body.get("run_id")
-            if body.get("kind") == "APPROVE" and body.get("child_run_id"):
+            if body.get("kind") in {"APPROVE","EXCLUDE_FOR_MANUAL_WORK"} and body.get("child_run_id"):
                 cid=body["child_run_id"]
                 try:
                     child=self.facade._read(cid)
                     entry=self.journal.run(rid)
-                    if (entry and child["parent_run_id"]==rid and child["valid"]
+                    scoped=child.get("scope_review")
+                    scoped_valid=(body.get("kind")=="EXCLUDE_FOR_MANUAL_WORK" and scoped and child["status"]=="SCOPED_REVIEW"
+                                  and scoped["authorization"]["request_id"]==job["request_id"])
+                    if (entry and child["parent_run_id"]==rid and (child["valid"] or scoped_valid)
                             and child["dataset"]==entry["captured"]["dataset"]):
                         self.journal.settle(job["id"],"COMPLETED",body|{"outcome":"RECOVERED_CHILD"},
                                             child=(cid,entry["captured"]))
@@ -461,6 +466,7 @@ class Manager:
         self.busy=identifier
         def work():
             rid=body["run_id"]
+            case_cancelled=False
             try:
                 self.journal.settle(identifier,"RUNNING",body)
                 if body["kind"] not in {"DEFER","ABORT"} and body.get("requires_model",True):
@@ -468,10 +474,15 @@ class Manager:
                     self.activate_runtime(capture)
                 answer=callback()
                 child=None
+                case_cancelled=bool(answer.get("cancelled")) and bool(body.get("case_work"))
+                if body.get("case_work") and answer.get("child_run_id"):
+                    child=(answer["child_run_id"],self.journal.run(rid)["captured"])
                 if body["kind"]=="APPROVE":
                     child=(answer["run_id"],self.journal.run(rid)["captured"])
                     answer={"run_id":answer["run_id"],"valid":answer["valid"],"parent_run_id":rid}
                 if body["kind"]=="PREVIEW":
+                    body_out=body|{"result":answer,"outcome":answer["status"]}
+                elif body.get("case_work"):
                     body_out=body|{"result":answer,"outcome":answer["status"]}
                 elif answer.get("status"):
                     body_out=body|{"outcome":answer["status"]}
@@ -479,7 +490,7 @@ class Manager:
                     body_out=body|{"result":answer,"outcome":"APPLIED" if child else "PREVIEW"}
                 self.journal.settle(identifier,"COMPLETED",body_out,child=child)
             except Exception as exc:
-                code=exc.code if isinstance(exc,APIError) else (
+                code=exc.code if isinstance(exc,(APIError,CaseWorkError)) else (
                     "COMMAND_FORBIDDEN" if isinstance(exc,PermissionError) else
                     "COMMAND_STALE_OR_INVALID" if isinstance(exc,ValueError) else "ENGINE_FAILURE")
                 self.journal.settle(identifier,"FAILED",body|{"outcome":code})
@@ -494,8 +505,9 @@ class Manager:
                         except (OSError,ValueError):
                             actual="FAILED"
                         control_id, control_body=ctl
-                        applied=actual=={"PAUSE":"PAUSED","CANCEL":"CANCELLED"}[control_body["kind"]]
-                        self.journal.settle(control_id,"COMPLETED" if applied else "NOT_APPLIED",control_body|{"outcome":actual})
+                        applied=case_cancelled or actual=={"PAUSE":"PAUSED","CANCEL":"CANCELLED"}[control_body["kind"]]
+                        self.journal.settle(control_id,"COMPLETED" if applied else "NOT_APPLIED",
+                                            control_body|{"outcome":"CASE_WORK_STOPPED" if case_cancelled else actual})
                     self.busy=None
         self.pool.submit(work)
 
@@ -548,7 +560,7 @@ class Manager:
         runtime=row["runtime"] or {}
         feasibility=runtime.get("history",[])
         quality=runtime.get("quality",{}).get("history",[])
-        if row["status"]!="RUNNING" and row["result"] is not None:
+        if row["status"]!="RUNNING" and not row.get("case_work") and row["result"] is not None:
             values=row["result"]
         elif quality:
             values=quality[-1]["assignments"]
@@ -580,6 +592,7 @@ class Manager:
             "inference_reservations":s.get("calls",0),"local_simulation":entry["captured"]["local_simulation"],
             "notice":NOTICE if entry["captured"]["local_simulation"] else None,"participation":participation,
             "configured_options":entry["captured"]["options"],"preference_result":row.get("preference_result"),
+            "scope_review":self.public_scope(row.get("scope_review")),
             "open_cases":[{"case_id":v["lineage"],"remaining":len(v["unassigned"]),
                            "failed_attempts":v["failed_attempts"]} for v in row.get("cases",[])]}
 
@@ -625,6 +638,12 @@ class Manager:
                 self._submit(identifier,body,lambda:self.facade.resume(principal,rid,expected_seq=req.expected_seq))
             return self.job(principal,identifier)
 
+    @staticmethod
+    def public_scope(scope):
+        if scope is None:
+            return None
+        return scope | {"authorization":{k:v for k,v in scope["authorization"].items() if k!="actor"}}
+
     def case(self,rid,case_id):
         row,entry=self.read_run(rid)
         view=self.project(rid,row,entry,self.problem(row["dataset"]))
@@ -632,15 +651,55 @@ class Manager:
         if not case:
             raise APIError(404,"CASE_NOT_FOUND")
         runtime=row["runtime"] or {}
-        events=[{"seq":e["seq"],"stage":e["stage"],"status":e.get("status"),"scope_size":e.get("scope_size")}
-                for e in runtime.get("events",[]) if e.get("lineage")==case_id]
+        members=members_for(runtime,case_id)
+        group=stable(members)
+        past=rounds_for(runtime,members)
+        packet=runtime.get("case_packets",{}).get(group)
+        values,_,_=self.current_rows(row,self.problem(row["dataset"]))
+        board_hash=fingerprint(tuple(Assignment.model_validate(a) for a in values))
+        current=same_board(packet,view["revision"],board_hash) and packet.get("round_count")==len(past)
+        panel=runtime.get("case_panels",{}).get(group)
+        round_summary=[{k:v for k,v in item.items() if k not in {"requests","authorization"}} for item in past]
+        current_round=next((v for v in reversed(round_summary) if v["status"]=="OPEN" and v["board_hash"]==board_hash),None)
+        readonly=row["source"]!=self.facade.source or row["status"]!="HUMAN_HANDOFF"
+        events=[{k:e.get(k) for k in ("seq","stage","status","scope_size","source","revision","native","wall_s","round_id")}
+                for e in runtime.get("events",[]) if e.get("lineage") in members]
         termination=next((x.get("status") for x in reversed(events) if x["stage"]=="CASE_PENDING"),None)
         return {"reason":termination,"history":events[-30:],
                 "remaining_operations":max(0,row["config"]["operations"]-runtime.get("operations",0)),
                 "case_id":case_id,"run_id":rid,"seq":view["seq"],"revision":view["revision"],
                 "unassigned_event_ids":case["unassigned"],"failed_attempts":case["failed_attempts"],
-                "remaining_attempts":case["remaining_attempts"],"legal_actions":["DEFER","ABORT","RESUME"],
-                "advisory_only":True}
+                "remaining_attempts":case["remaining_attempts"],"legal_actions":[] if readonly else ["DEFER","ABORT"],
+                "advisory_only":True,"board_hash":board_hash,"recovery_group":list(members),"round_history":round_summary,
+                "current_round":current_round,"evidence":visible_packet(packet) if current else None,
+                "evidence_stale":bool(packet and not current),"panel":panel if current and panel and panel["packet_id"]==packet["packet_id"] else None,
+                "global_budget":{"operations":max(0,row["config"]["operations"]-runtime.get("operations",0)),
+                    "calls":max(0,row["config"]["calls"]-runtime.get("calls",0)),
+                    "seconds":max(0,round(row["config"]["seconds"]-runtime.get("elapsed",0),2))},
+                "work_status":row["case_work"]["action"] if row.get("case_work") and rid in self.facade.active else None,
+                "read_only":readonly}
+
+    def case_work(self, principal, rid, case_id, req):
+        route=f"run:{rid}:case-work:{case_id}"
+        with self.lock:
+            prior=self.duplicate(principal,route,req)
+            if prior:
+                return prior
+            self.ensure_idle()
+            row,entry,view=self.revision(rid,req)
+            detail=self.case(rid,case_id)
+            if row["source"]!=self.facade.source:
+                raise APIError(409,"LEGACY_CHECKPOINT_READ_ONLY")
+            if view["raw_status"]!="HUMAN_HANDOFF" or detail["board_hash"]!=req.board_hash:
+                raise APIError(409,"STALE_CASE_EVIDENCE")
+            capture=self.captured(entry,verify_models=req.action=="ADVISE")
+            self.activate_runtime(capture)
+            body={"kind":req.action,"run_id":rid,"case_id":case_id,"case_work":True,"requires_model":False}
+            if req.action=="EXCLUDE_FOR_MANUAL_WORK":
+                body["child_run_id"]=self.facade.scope_child_id(rid,req.request_id,principal.actor)
+            key=self.admit(principal,route,req,body)
+            self._submit(key,body,lambda:self.facade.case_work(principal,rid,case_id,req))
+            return self.job(principal,key)
 
     def action(self,principal,rid,req,kind,case_id=None):
         route=f"run:{rid}:{kind}:{case_id or ''}"
@@ -657,7 +716,11 @@ class Manager:
                     raise APIError(409,"CASE_NOT_PENDING")
                 body["kind"]="CASE_RESUME" if req.action=="RESUME" else req.action
                 body["case_id"]=case_id
+                if row["source"]!=self.facade.source:
+                    raise APIError(409,"LEGACY_CHECKPOINT_READ_ONLY")
                 if req.action=="RESUME":
+                    if any(item["failed_attempts"]>=5 for item in row["cases"]):
+                        raise APIError(409,"RECOVERY_ROUND_AUTHORIZATION_REQUIRED")
                     self.captured(entry)
                 callback=lambda:self.facade.decision(principal,rid,case_id=case_id,action=req.action,
                                                       expected_seq=req.expected_seq)
@@ -689,7 +752,8 @@ class Manager:
             raise APIError(409,"CURSOR_AHEAD")
         # Only structured fields are transported. No reasoning, prompts or raw actor identities.
         allow={"status","request_id","choice","provider","model","wall_s","input_tokens","output_tokens","lineage","scope_size",
-               "remaining","failures","native","consumed","operator","assigned","total","offer","before_count"}
+               "remaining","failures","native","consumed","operator","assigned","total","offer","before_count",
+               "round_id","request_signature","candidate_id","panel_role","alternatives"}
         peer_allow={"choice","source","status","request_id","actual_model","native","offer","restriction","wall_s"}
         events=[]
         for e in rows[after:after+limit]:
@@ -719,6 +783,12 @@ class Manager:
         check=validate_schedule(p,schedule)
         result=Result(row.get("termination") or row["status"],schedule,check=check)
         files=export(p,result,row["mode"],rid)
+        if scope:=self.public_scope(row.get("scope_review")):
+            for name in ("validation-report.json","result_manifest.json"):
+                document=json.loads(files[name])
+                document.update(scope_review=scope,complete=False,valid=False)
+                files[name]=(json.dumps(document,ensure_ascii=False,sort_keys=True,separators=(",",":"))+"\n").encode()
+            files.pop("quality-report.json",None)
         data={"run":view,"validation":json.loads(files["validation-report.json"]),
               "quality":json.loads(files["quality-report.json"]) if "quality-report.json" in files else None,
               "export_available":True,"files":[{"name":k,"sha256":sha256(v).hexdigest(),"bytes":len(v)}

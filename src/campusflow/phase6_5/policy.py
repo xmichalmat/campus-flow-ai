@@ -53,3 +53,18 @@ class SimulatedActor:
         if self.actor in board.affected(changed | set(proposal.scope)):
             return proposal.offer_id
         return None
+
+    def approve_scope_review(self, proposal, board):
+        """Authorize manual disposition in a read-only child of the original board."""
+        scope = set(proposal.scope)
+        assigned = {a.event_id for a in board.state}
+        retained = tuple(a for a in board.state if a.event_id not in scope)
+        if (board.problem.snapshot.fingerprint != self.policy.fingerprint or self.actor in self.policy.veto
+                or not scope or not scope <= board.problem.facts.keys() or len(scope) > self.policy.max_scope
+                or len(scope & assigned) > self.policy.max_relocations
+                or scope & (board.problem.locks.keys() | board.protected)
+                or proposal != board.offer(proposal.actor,scope,retained)):
+            return None
+        if self.actor in board.affected(scope):
+            return proposal.offer_id
+        return None

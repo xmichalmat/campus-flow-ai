@@ -23,6 +23,11 @@ def digest(value):
     return sha256(json.dumps(value,sort_keys=True,separators=(",",":")).encode()).hexdigest()
 
 
+def scope_key(board_hash, scope, terms):
+    return digest([board_hash, sorted(scope), sorted(terms.avoid_slots), terms.objective,
+                   sorted(terms.protect_events), terms.required_room, terms.max_mandatory_moves])
+
+
 def assignments(rows):
     return tuple(Assignment.model_validate(a) for a in rows)
 
@@ -123,6 +128,11 @@ class Runtime:
                 item=self.s["inflight"]
                 if item.get("line"):
                     self.s["lines"][item["line"]]["failures"]+=1
+                if item.get("case_probe") or item.get("panel_role"):
+                    from .casework import interrupted
+                    interrupted(self,item)
+                if item.get("probe_key"):
+                    self.s["probe_history"][item["probe_key"]]["status"]="INTERRUPTED"
                 self.s["inflight"]=None
                 self.event("INTERRUPTED_OPERATION",source="HOST",reservation=item["stage"],status="INTERRUPTED")
         else:
@@ -229,13 +239,18 @@ class Runtime:
         if self.guard() or line["failures"]>=5:
             return "BOUND"
         actor=line["actor"]
-        key=digest([fingerprint(self.board.state),sorted(scope),sorted(terms.avoid_slots),terms.objective])
+        base_hash=fingerprint(self.board.state)
+        key=scope_key(base_hash,scope,terms)
         if key in line["seen"]:
             self.event(stage,source="HOST",actor=actor,lineage=ident,status="DUPLICATE_REQUEST")
             return "DUPLICATE_REQUEST"
         line["seen"].append(key)
         self.s["operations"]+=1
-        self.s["inflight"]={"stage":stage,"line":ident}
+        attempt={"status":"RESERVED","revision":self.board.revision,"board_hash":base_hash,
+                 "scope":list(scope),"avoid":sorted(terms.avoid_slots),"solver_limit":self.options.seconds,"native":None,
+                 "objective":terms.objective}
+        self.s.setdefault("probe_history",{})[key]=attempt
+        self.s["inflight"]={"stage":stage,"line":ident,"probe_key":key}
         self.save()
         base=self.board.state
         owners={self.p.facts[e].course.owner_agent_id for e in scope}
@@ -253,6 +268,7 @@ class Runtime:
                 outcome="NO_PROGRESS"
         if outcome not in {"COMMITTED","CANCELLED","PAUSED"}:
             line["failures"]+=1
+        attempt.update(status=outcome,native=native,elapsed_seconds=metrics.get("wall_s"))
         self.s["inflight"]=None
         self.event(stage,source=decision["source"],actor=actor,lineage=ident,request_id=decision.get("request_id"),
             status=outcome,failures=line["failures"],native=native,scope_size=len(scope),

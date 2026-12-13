@@ -1,4 +1,4 @@
-import { ApiError, type Api, type Assignment, type CaseDossier, type DecisionAction, type Dataset,
+import { ApiError, type Api, type Assignment, type CaseDossier, type CaseRecovery, type ScopeReview, type DecisionAction, type Dataset,
   type Issue, type Mode, type Participation, type RunEvent, type RunSnapshot, type RunStatus, type RunResult } from './types';
 
 interface ModelSettings {
@@ -70,6 +70,7 @@ interface WireRun {
   complete: boolean; valid: boolean; total: number; assigned: number; operations: number;
   configured_options: { seconds: number };
   participation: Participation | null;
+  scope_review?: ScopeReview | null;
   open_cases: { case_id: string; remaining: number; failed_attempts: number }[];
 }
 interface WireBoard {
@@ -98,10 +99,10 @@ interface WireDataset {
     events: Record<string, Omit<Dataset['events'][number], 'event_id' | 'component_id'> & { course_id: string }>;
   };
 }
-interface WireCase {
-  case_id: string; run_id: string; revision: number; seq: number; reason: string | null;
+interface WireCase extends CaseRecovery {
+  case_id: string; run_id: string; revision: number; reason: string | null;
   unassigned_event_ids: string[]; failed_attempts: number; remaining_attempts: number; legal_actions: string[];
-  history: { seq: number; stage: string; status: string | null }[];
+  history: { seq: number; stage: string; status: string | null; source?: string }[];
 }
 interface Job {
   job_id: string; run_id: string | null; state: string; outcome?: string;
@@ -143,7 +144,7 @@ const statuses: Record<string, RunStatus> = {
   READY: 'STARTING', RUNNING: 'RUNNING', PAUSE_PENDING: 'RUNNING', PAUSED_PENDING: 'RUNNING',
   PAUSED: 'PAUSED', CANCEL_PENDING: 'STOPPING', CANCELLED_PENDING: 'STOPPING',
   CANCELLED: 'STOPPED', HUMAN_HANDOFF: 'WAITING_FOR_HUMAN', DONE: 'FINISHED',
-  VALIDATED_EXISTING: 'FINISHED', INTERRUPTED: 'PAUSED', FAILED: 'FAILED', EXISTING_SCHEDULE_REQUIRED: 'FAILED',
+  VALIDATED_EXISTING: 'FINISHED', SCOPED_REVIEW: 'FINISHED', INTERRUPTED: 'PAUSED', FAILED: 'FAILED', EXISTING_SCHEDULE_REQUIRED: 'FAILED',
 };
 const status = (row: WireRun) => statuses[row.raw_status] ?? 'FAILED';
 const entries = <Value, Output>(values: Record<string, Value>, map: (key: string, item: Value) => Output) =>
@@ -262,8 +263,8 @@ async function revision(rid: string, request_id: string) {
   const row = await json<WireRun>(runPath(rid));
   return { request_id, expected_seq: row.seq, expected_revision: row.revision };
 }
-async function complete(job: Job) {
-  for (let i = 0; i < 120; i++) {
+async function complete(job: Job, polls = 120) {
+  for (let i = 0; i < polls; i++) {
     if (job.state === 'COMPLETED') return job;
     if (!['ACCEPTED', 'RUNNING', 'PENDING'].includes(job.state)) {
       throw new ApiError(job.outcome ?? job.state, 'Backend akci neprovedl.');
@@ -354,6 +355,13 @@ const requestReasons: Record<string, string> = {
   FREE_TIER_UNVERIFIED: 'V Nastavení ověřte nulovou cenu a dostupnost přesného modelu uloženého pro tuto roli.',
   EXTERNAL_DATA_AUTHORIZATION_REQUIRED: 'Ověření připojení povoluje pouze test s fiktivním obsahem. Pro plánování zvolte místní model.',
   ROLE_FORBIDDEN: 'Tuto akci může provést místní rozhodovatel. V Nastavení použijte jeho přístupový soubor.',
+  STALE_CASE_EVIDENCE: 'Případ se mezitím změnil. Obnovte průzkum a znovu zkontrolujte rozsah.',
+  CASE_DIAGNOSIS_REQUIRED: 'Nejdřív spusťte průzkum nad aktuální revizí rozvrhu.',
+  RECOVERY_ROUND_AUTHORIZATION_REQUIRED: 'Automatické kolo vyčerpalo pokusy. V detailu případu povolte konkrétní nové kolo.',
+  NO_NEW_LEGAL_STRATEGY: 'V aktuálním rozsahu a rozpočtu chybí další povolená varianta hledání.',
+  STALE_RECOVERY_PLAN: 'Plán kola už není platný. Obnovte průzkum.',
+  EXCLUSION_SCOPE_MISMATCH: 'Potvrďte celý přesný rozsah v náhledu ručního dořešení.',
+  EXCLUSION_CONSENT_DENIED: 'Odložení vyžaduje souhlas všech dotčených stran.',
   LOCAL_SIMULATION_GRANT_REQUIRED: 'V části Datasety musí místní rozhodovatel povolit lokální zpracování tohoto hybridního datasetu.',
   SIMULATION_CANDIDATE_STALE: 'Potvrzení vypršelo, bylo odebráno nebo kandidáta nahradil novější import. Nahrajte ZIP znovu.',
   SIMULATION_CANDIDATE_MISMATCH: 'Import už neodpovídá ověřenému otisku. Nahrajte správný ZIP znovu.',
@@ -464,15 +472,20 @@ export const httpApi: Api = {
   async getCase(rid, caseId) {
     const c = await json<WireCase>(`${runPath(rid)}/cases/${id(caseId)}`);
     return {
+      recovery: c.board_hash ? c : undefined,
       run_id: rid, board_revision: c.revision, reason_code: c.reason, summary: c.reason ?? 'Běh čeká na rozhodnutí.',
       case: { case_id: c.case_id, status: 'WAITING_FOR_HUMAN', escalated: true, type: 'HUMAN_HANDOFF', rule: '—',
         event_ids: c.unassigned_event_ids, affected_count: c.unassigned_event_ids.length, last_failure: null,
         attempts: { used: c.failed_attempts, limit: c.failed_attempts+c.remaining_attempts } },
       party_agent_ids: [], group_ids: [], facts: [], unknowns: [], arguments: [], closure: null,
-      history: c.history.map(item => ({ actor_id: 'coordinator', text: `#${item.seq} · ${item.stage}`, result: item.status ?? '—' })),
+      history: c.history.map(item => ({ actor_id: 'coordinator', text: `#${item.seq} · ${item.stage}${item.source ? ` · ${item.source}` : ''}`, result: item.status ?? '—' })),
       alternatives: [], decisions: [],
       allowed_actions: c.legal_actions.map(action => ({ action: action as DecisionAction, allowed: true, impact: action })),
     } satisfies CaseDossier;
+  },
+  async caseWork(rid, caseId, body) {
+    const job=await complete(await json<Job>(`${runPath(rid)}/cases/${id(caseId)}/work`,post(body)),240);
+    return { status:job.outcome ?? 'READY', child_run_id:job.child_run_id ?? undefined };
   },
   async decide(rid, caseId, req) {
     if (!['DEFER', 'ABORT', 'RESUME'].includes(req.action)) return unsupported();
@@ -506,7 +519,7 @@ export const httpApi: Api = {
       soft_metrics: data.quality ? Object.entries(data.quality).filter((entry): entry is [string, number] => typeof entry[1] === 'number')
         .map(([name, value]) => ({ name, value, unit: '', definition: '' })) : null,
       backend_version: version, git_revision: null, files: [], exportAvailable: data.export_available,
-      qualityReport: data.quality,
+      qualityReport: data.quality, scopeReview: data.run.scope_review,
     };
   },
 };
