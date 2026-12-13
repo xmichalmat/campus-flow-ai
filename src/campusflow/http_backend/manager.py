@@ -305,7 +305,9 @@ class Manager:
     def check_provider(self, provider):
         with self.lock:
             profile=self.settings.value.providers[provider]
-            inventory=self.inventory() if provider=="ollama" and profile.enabled else {}
+            if provider!="ollama":
+                return self.settings.probe_external(provider)
+            inventory=self.inventory() if profile.enabled else {}
             return self.settings.check(provider,inventory)
 
     def effective_models(self, fingerprint=None):

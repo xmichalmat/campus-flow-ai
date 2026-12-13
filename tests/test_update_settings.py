@@ -127,3 +127,48 @@ def test_saved_assignments_bind_to_runtime_and_disabled_ollama_is_not_probed(tmp
         with pytest.raises(APIError) as stale:
             m.captured({"captured": {"mode": "fresh", "dataset": fingerprint, **binding}})
         assert stale.value.code == "MODEL_CONFIGURATION_CHANGED"
+
+
+def test_cloud_metadata_uses_fixed_hosts_and_never_qualifies_inference(tmp_path):
+    import httpx
+    from campusflow.http_backend.settings import Settings, SettingsUpdate
+
+    state = provision(tmp_path / "state")
+    settings = Settings(state, {"default": "qwen3.5:4b"})
+    providers = settings.view({}).model_dump()["providers"]
+    clouds = {
+        "openrouter": "openrouter.ai",
+        "cloudflare": "api.cloudflare.com",
+        "gemini": "generativelanguage.googleapis.com",
+        "groq": "api.groq.com",
+    }
+    for provider in clouds:
+        providers[provider]["enabled"] = True
+    providers["cloudflare"]["account_id"] = "0"*32
+    settings.update(SettingsUpdate.model_validate(editable(settings.view({}).model_dump(),
+        local_only=False, providers=providers, secret_updates={p: "fixture-credential" for p in clouds})))
+
+    for provider, host in clouds.items():
+        expected_model = providers[provider]["model"]
+        calls = []
+        def http(req):
+            calls.append(req.url.path)
+            assert req.url.host == host and req.url.scheme == "https"
+            assert req.method == "GET" and not req.url.userinfo
+            assert req.headers.get("authorization") or req.headers.get("x-goog-api-key")
+            if provider == "cloudflare":
+                return httpx.Response(200, json={"result": [{"name": expected_model}]})
+            if provider == "gemini":
+                return httpx.Response(200, json={"name": "models/"+expected_model, "supportedGenerationMethods":["generateContent"]})
+            if req.url.path.endswith("/key"):
+                return httpx.Response(200, json={"data":{"is_free_tier": True,
+                    "free_model_daily_requests":{"remaining":10}}})
+            return httpx.Response(200, json={"data":[{"id":expected_model,"pricing":{"prompt":"0","completion":"0"}}]})
+        reply = settings.probe_external(provider, transport=httpx.MockTransport(http))
+        assert reply.status == "METADATA_AVAILABLE_FREE_TIER_UNVERIFIED"
+        assert reply.metadata_checked and not reply.inference_verified and calls
+
+    limited = settings.probe_external("groq", transport=httpx.MockTransport(
+        lambda _: httpx.Response(429, json={"error":{"message":"provider error body suppressed"}})))
+    assert limited.status == "RATE_LIMITED" and not limited.inference_verified
+    assert "suppressed" not in limited.model_dump_json()

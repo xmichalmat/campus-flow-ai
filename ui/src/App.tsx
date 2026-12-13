@@ -1,4 +1,3 @@
-import { explicitMock } from './api';
 import { hasLocalToken, setLocalToken } from './api/http';
 import { ArrowsClockwise, Flask, Moon, Sun, UserFocus, WifiHigh, WifiSlash } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
@@ -88,7 +87,7 @@ export function App() {
           <section className="panel" role="alert">
             <h1>{t.app.bootErrorTitle}</h1>
             <Notice tone="danger">{s.bootError ?? 'Neznámá chyba při spuštění.'}</Notice>
-            {!explicitMock && <div className="field">
+            <div className="field">
               <label htmlFor="local-token">Místní přístupový soubor</label>
               <input id="local-token" type="file" accept=".token" onChange={async event => {
                 const input = event.currentTarget;
@@ -108,9 +107,9 @@ export function App() {
               }} />
               <p className="help">Vyberte soubor <code>decision_maker.token</code> pro plánování, schvalování a řešení konfliktů.</p>
               {tokenError && <Notice tone="danger">{tokenError}</Notice>}
-            </div>}
+            </div>
             <div className="actions">
-              <button type="button" className="btn primary" disabled={!explicitMock && !hasLocalToken()} onClick={() => void retryInit()}>
+              <button type="button" className="btn primary" disabled={!hasLocalToken()} onClick={() => void retryInit()}>
                 <ArrowsClockwise size={16} aria-hidden /> {t.app.bootRetry}
               </button>
             </div>

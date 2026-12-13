@@ -104,3 +104,31 @@ server process. Dataset snapshots and completed import reports retain the normal
 
 Prepared reuse needs no extraction model call. Live extraction reserves the same local
 inference slot as scheduling and returns extraction diagnostics without publishing a dataset.
+
+## Update 1.1 · settings and user preparation
+
+- `GET /api/v1/settings/config` reads provider configuration, assignments, revision
+  and credential presence. `POST /api/v1/settings/config` requires the decision-maker
+  and the last read `expected_revision`. In `secret_updates`, omit or leave a
+  credential value blank to preserve it, or send null to explicitly remove it.
+  `POST /api/v1/settings/providers/{provider}/test` tests saved metadata and
+  never requests model inference. Application planning blocks unverified external inference.
+- `POST /api/v1/preparation/bulk?request_id=...` accepts one multipart `file`
+  (ZIP with PDFs). The request ID is scoped to the authenticated actor and
+  repeated uploads must have the same bytes. `GET /api/v1/preparation/bulk` lists
+  that actor's jobs. Add `/{job_id}` to read status and per-document counts.
+- `POST /api/v1/preparation/bulk/{job_id}/control` accepts START, PAUSE, RESUME,
+  CANCEL and RETRY. Continue only with the same model identity, settings revision
+  and prep resources. The job state distinguishes pause-pending and interruption.
+- `GET .../{job_id}/documents/{number}` reads the saved draft and validation for
+  one document. `POST .../{job_id}/review` submits a draft ID, reason, structured
+  edits and optional decision. Review is bound to the current document hash.
+- `GET /api/v1/preparation/bulk/templates` downloads blank table headers.
+  `POST .../{job_id}/tables` accepts one multipart ZIP of the actual
+  supplementary files. `POST .../{job_id}/build` validates and runs the canonical
+  importer. `GET .../{job_id}/dataset` downloads the current verified artifact.
+  `POST .../{job_id}/use` returns the accepted import and fingerprint.
+  `POST .../{job_id}/delete` removes the idle private preparation job.
+- Jobs and mutable credentials remain in private local state. Users without a
+  matching job role cannot read another role's uploads. A PDF-only upload to
+  the normalized importer returns the `SYLLABUS_ZIP_REQUIRES_PREPARATION` diagnostic.

@@ -10,7 +10,7 @@ bash setup.sh
 bash start.sh
 ```
 
-[Instalace, konfigurace a průchod aplikací](docs/integration/QUICKSTART.md) ·
+[Instalace, vlastní sylaby a konfigurace modelů](docs/integration/update-1.1/QUICKSTART.md) ·
 [HTTP API](docs/backend/API.md) · [Datový formát](docs/CampusFlowAI_DATASET_FORMAT_v1.0.md) ·
 [Zpráva o integraci](docs/integration/INTEGRATION-REPORT.md)
 

@@ -20,6 +20,11 @@ const STATUS: Record<string, string> = {
   LOCAL_ONLY: 'Místní režim blokuje vzdálené služby.',
   CREDENTIAL_FIELDS_MISSING: 'Doplňte přístupové údaje.',
   PAID_ROUTING_BLOCKED: 'Vybraný model nemá povolenou bezplatnou variantu.',
+  AUTHENTICATION_FAILED: 'Poskytovatel odmítl přístupové údaje.',
+  PERMISSION_DENIED: 'Účet nebo projekt nedovolil přístup.',
+  NETWORK_ERROR: 'Poskytovatel je dočasně nedostupný.',
+  RATE_LIMITED: 'Poskytovatel omezil počet požadavků nebo čerpání kvóty.',
+  METADATA_AVAILABLE_FREE_TIER_UNVERIFIED: 'Model byl nalezen. Podmínky nulové ceny stále vyžadují ověření; inference je blokována.',
   FREE_TIER_UNVERIFIED: 'Podmínky nulové ceny nebyly ověřeny. Síťový požadavek byl zablokován.',
 };
 

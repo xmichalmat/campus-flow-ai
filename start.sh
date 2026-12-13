@@ -10,11 +10,13 @@ config="${CAMPUSFLOW_CONFIG:-$root/integration/backend/config.example.toml}"
 engine="${CAMPUSFLOW_ENGINE_PYTHON:-$root/.venv/bin/python}"
 prep_root="$root/components/campusflow-data-prep"
 prep_cli="${CAMPUSFLOW_PREP_CLI:-$prep_root/.venv/bin/campusflow-prep}"
+ui_root="${CAMPUSFLOW_UI_ROOT:-$root/ui}"
+ui_dist="${CAMPUSFLOW_UI_DIST:-$ui_root/dist}"
 export CAMPUSFLOW_BACKEND_PORT="$backend_port"
 export PYTHONDONTWRITEBYTECODE=1
 export PYTHONPATH="$root/src"
 
-if [[ ! -x "$engine" || ! -x "$prep_cli" || ! -f ui/dist/index.html || ! -f ui/node_modules/vite/bin/vite.js ]]; then
+if [[ ! -x "$engine" || ! -x "$prep_cli" || ! -f "$ui_dist/index.html" || ! -f "$ui_root/node_modules/vite/bin/vite.js" ]]; then
   printf '%s\n' 'Run bash setup.sh first.' >&2
   exit 1
 fi
@@ -68,7 +70,7 @@ printf '%s\n' 'API is running. Planning and extraction readiness:'
 curl --noproxy '*' -sS --max-time 6 "$endpoint/ready" || true
 printf '\n'
 
-(cd ui && exec node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port "$frontend_port" --strictPort) &
+(cd "$ui_root" && exec node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port "$frontend_port" --strictPort --outDir "$ui_dist") &
 frontend_pid=$!
 url="http://127.0.0.1:$frontend_port"
 for attempt in {1..80}; do

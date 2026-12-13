@@ -1,13 +1,17 @@
 """Revisioned local application configuration. Secrets are never part of a public DTO."""
 import json
+import os
 import re
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from time import monotonic
 from typing import Annotated, Literal
 from uuid import uuid4
 
 from pydantic import Field, SecretStr, StringConstraints, model_validator
 
+from campusflow.providers.free_adapters import CREDENTIALS, FreeAdapter
+from campusflow.providers.response import ProviderFailure
 from llm_http_templates.renderer import Renderer
 
 from .contracts import Fingerprint, Strict
@@ -93,7 +97,6 @@ def write_private_json(path, value):
         try:
             stream.write(value.model_dump_json().encode())
             stream.flush()
-            import os
             os.fsync(stream.fileno())
             temporary.replace(path)
         finally:
@@ -161,6 +164,28 @@ class Settings:
             return ProviderCheck(status="PAID_ROUTING_BLOCKED")
         # A stored key never establishes free tier or consent for a remote request.
         return ProviderCheck(status="FREE_TIER_UNVERIFIED")
+
+    def probe_external(self, provider, *, transport=None):
+        """Explicit test action performs bounded metadata discovery, never inference."""
+        gate=self.check(provider,{})
+        if gate.status!="FREE_TIER_UNVERIFIED":
+            return gate
+        profile=self.value.providers[provider]
+        environment={CREDENTIALS[provider]:self.secret(provider)}
+        if provider=="cloudflare":
+            environment["CLOUDFLARE_ACCOUNT_ID"]=profile.account_id
+        try:
+            adapter=FreeAdapter(provider,profile.model,transport=transport,environment=environment)
+            metadata=adapter.inventory(monotonic()+8)
+        except ProviderFailure as error:
+            safe={"AUTHENTICATION_FAILED","PERMISSION_DENIED","NETWORK_ERROR","INVALID_RESPONSE",
+                  "MODEL_UNAVAILABLE","RATE_LIMITED","FREE_TIER_UNVERIFIED","MISSING_CONFIGURATION"}
+            return ProviderCheck(status=error.category if error.category in safe else "PROVIDER_UNAVAILABLE",
+                                 metadata_checked=error.http_status is not None)
+        except (ValueError,TypeError,KeyError,AttributeError):
+            return ProviderCheck(status="INVALID_RESPONSE")
+        return ProviderCheck(status="METADATA_AVAILABLE_FREE_TIER_UNVERIFIED",
+                             models=[profile.model] if metadata.get("available") else [],metadata_checked=True)
 
     def update(self, body):
         old = self.value

@@ -38,7 +38,7 @@ class PreparationJob(Strict):
 
 class Preparation:
     def __init__(self, state, root, cli, manager):
-        self.state = state
+        self.state = state.resolve()
         self.root = root.resolve()
         self.cli = cli.absolute()
         self.manager = manager

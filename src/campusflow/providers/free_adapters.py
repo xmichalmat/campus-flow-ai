@@ -20,11 +20,12 @@ def portable_schema(value):
     return result
 
 class FreeAdapter:
-    def __init__(self,provider,model,local_url='http://localhost:11434',transport=None,output_limit=1024,temperature=0.01):
+    def __init__(self,provider,model,local_url='http://localhost:11434',transport=None,output_limit=1024,temperature=0.01,*,environment=None):
         from .free_policy import MODELS
         if provider!='ollama' and model not in MODELS.get(provider,()): raise ProviderFailure('MODEL_UNAVAILABLE')
         if not 1<=output_limit<=1024: raise ValueError('output limit exceeds Phase 2 cap')
         self.provider=provider;self.model=model;self.transport=transport
+        self.environment=os.environ if environment is None else dict(environment)
         self.output_limit=output_limit;self.temperature=temperature;self.thinking_supported=False;self.native_schema=False
         if provider=='ollama':
             p=urlparse(local_url)
@@ -32,7 +33,7 @@ class FreeAdapter:
                 raise ProviderFailure('PERMISSION_DENIED')
             self.base=local_url.rstrip('/')
         elif provider=='cloudflare':
-            account=os.environ.get('CLOUDFLARE_ACCOUNT_ID','')
+            account=self.environment.get('CLOUDFLARE_ACCOUNT_ID','')
             if not re.fullmatch(r'[A-Fa-f0-9]{32}',account): raise ProviderFailure('MISSING_CONFIGURATION')
             self.base=f'https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1'
         elif provider in BASES: self.base=BASES[provider]
@@ -40,9 +41,9 @@ class FreeAdapter:
 
     def headers(self):
         if self.provider=='ollama': return {}
-        key=os.environ.get(CREDENTIALS[self.provider],'')
+        key=self.environment.get(CREDENTIALS[self.provider],'')
         if self.provider=='cloudflare':
-            aliases={os.environ[k] for k in ['CLOUDFLARE_API_KEY','CF_API_KEY','CLOUDFLARE_API_TOKEN'] if os.environ.get(k)}
+            aliases={self.environment[k] for k in ['CLOUDFLARE_API_KEY','CF_API_KEY','CLOUDFLARE_API_TOKEN'] if self.environment.get(k)}
             if len(aliases)>1: raise ProviderFailure('CONFIGURATION_ERROR',diagnostic='Cloudflare credential alias conflict')
             key=next(iter(aliases),'')
         if not key: raise ProviderFailure('MISSING_CONFIGURATION')
@@ -56,21 +57,30 @@ class FreeAdapter:
             left=deadline-time.monotonic()
             if left<=0: raise ProviderFailure('NETWORK_ERROR')
             async with httpx.AsyncClient(transport=self.transport,trust_env=False,follow_redirects=False) as client:
-                response=await asyncio.wait_for(client.request(method,(self.base.removesuffix('/v1') if native and self.provider=='cloudflare' else self.base)+path,headers=headers,json=payload,params=params,timeout=left),left)
-                status=response.status_code
+                url=(self.base.removesuffix('/v1') if native and self.provider=='cloudflare' else self.base)+path
+                async with asyncio.timeout(left):
+                    async with client.stream(method,url,headers=headers,json=payload,params=params,timeout=left) as response:
+                        status=response.status_code
+                        if 300<=status<400:
+                            raise ProviderFailure('INVALID_RESPONSE',status)
+                        raw=bytearray()
+                        async for block in response.aiter_bytes(chunk_size=65536):
+                            raw.extend(block)
+                            if len(raw)>1_000_000:
+                                raise ProviderFailure('INVALID_RESPONSE',status)
                 if status>=400:
                     category={401:'AUTHENTICATION_FAILED',403:'PERMISSION_DENIED',404:'MODEL_UNAVAILABLE',429:'RATE_LIMITED',402:'PERMISSION_DENIED'}.get(status,'NETWORK_ERROR' if status>=500 else 'INVALID_RESPONSE')
                     from campusflow.security import redact
                     diagnostic=None
                     try:
-                        error=response.json().get('error',response.json().get('errors'))
+                        body=json.loads(raw)
+                        error=body.get('error',body.get('errors'))
                         if isinstance(error,dict): diagnostic=error.get('message')
                         elif isinstance(error,str): diagnostic=error
                         elif isinstance(error,list) and error: diagnostic=error[0].get('message')
                     except (ValueError,TypeError,AttributeError): pass
                     raise ProviderFailure(category,status,redact(str(diagnostic)[:500]) if diagnostic else None)
-                if len(response.content)>1_000_000: raise ProviderFailure('INVALID_RESPONSE',status)
-                try: data=response.json()
+                try: data=json.loads(raw)
                 except ValueError as exc: raise ProviderFailure('INVALID_RESPONSE',status) from exc
                 safe={}
                 for name in ['x-ratelimit-remaining-requests','retry-after']:
@@ -142,7 +152,7 @@ class FreeAdapter:
             if self.thinking_supported: values['THINKING_JSON']=False
         if self.provider=='gemini': values['GENERATION_CONFIG_JSON']={'maxOutputTokens':self.output_limit,'responseMimeType':'application/json','responseJsonSchema':schema}
         renderer=Renderer()
-        try: request=renderer.render(self.provider,values)
+        try: request=renderer.render(self.provider,values,env=self.environment)
         except ValueError as exc: raise ProviderFailure('CONFIGURATION_ERROR',diagnostic='invalid portable template configuration; values suppressed') from exc
         confirmations=getattr(self,'confirmations',{})
         if isinstance(self.transport,httpx.MockTransport):
@@ -152,7 +162,7 @@ class FreeAdapter:
         self.last_request_body=request.body
         client=getattr(self,'portable_client',None)
         if client is None:
-            client=HTTPClient(auth,self.transport,renderer)
+            client=HTTPClient(auth,self.transport,renderer,env=self.environment)
             self.portable_client=client
         result=client.call(request,health_check=self.provider=='gemini' and isinstance(self.transport,httpx.MockTransport))
         if result.error_category:

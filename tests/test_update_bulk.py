@@ -111,3 +111,37 @@ print(json.dumps({{"provider_name":"ollama","model_id":"qwen3.5:9b",
         done = wait_state(c, url, key, lambda job: job["state"] == "REVIEW")
         assert done["counts"]["accepted"] == 2
         assert [doc["attempts"] for doc in done["documents"]] == [1, 1]
+
+
+def test_bulk_cancel_preserves_completed_documents_and_retry_is_bounded(tmp_path):
+    state = provision(tmp_path / "state")
+    cli = tmp_path / "extraction-retry-test-cli"
+    cli.write_text(f"""#!{sys.executable}
+import hashlib,json,pathlib,sys,time
+doc=pathlib.Path(sys.argv[sys.argv.index("parse")+1])
+run=sys.argv[sys.argv.index("--run-id")+1]
+if doc.name == 'b.pdf' and run.endswith('-1'):
+    time.sleep(20)
+success=doc.name=='a.pdf'
+print(json.dumps({{"provider_name":"ollama","model_id":"qwen3.5:9b",
+ "input_hashes":{{doc.name:hashlib.sha256(doc.read_bytes()).hexdigest()}},
+ "documents_succeeded":int(success),"drafts_total":int(success),"drafts_requiring_review":0}}))
+sys.exit(0 if success else 1)
+""")
+    cli.chmod(0o700)
+    app = create_app(state, preparation=(COMPONENT, cli), inventory=lambda: {"qwen3.5:9b": "test-digest"})
+    key = auth(state)
+    items = [("a.pdf", b"%PDF-1.4 example A"), ("b.pdf", b"%PDF-1.4 example B")]
+    with TestClient(app, base_url=BASE) as c:
+        job = attempt(c, "cancel", zip_bytes(items), key).json()
+        url = P + "/" + job["job_id"]
+        assert c.post(url + "/control", headers=key, json={"action": "START"}).status_code == 200
+        wait_state(c, url, key, lambda job: job["documents"][1]["state"] == "RUNNING")
+        cancelled = c.post(url + "/control", headers=key, json={"action": "CANCEL"}).json()
+        assert cancelled["state"] == "CANCELLED"
+        assert [doc["state"] for doc in cancelled["documents"]] == ["ACCEPTED", "INTERRUPTED"]
+        assert c.post(url + "/control", headers=key, json={"action": "RESUME"}).status_code == 200
+        result = wait_state(c, url, key, lambda job: job["state"] == "REVIEW")
+        assert [doc["attempts"] for doc in result["documents"]] == [1, 2]
+        assert [doc["state"] for doc in result["documents"]] == ["ACCEPTED", "FAILED"]
+        assert c.post(url + "/control", headers=key, json={"action": "RETRY"}).json()["code"] == "NO_RETRYABLE_DOCUMENTS"
