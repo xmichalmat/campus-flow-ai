@@ -34,6 +34,51 @@
         "title": "Approve",
         "type": "object"
       },
+      "AutomaticSupplement": {
+        "additionalProperties": false,
+        "properties": {
+          "approved": {
+            "title": "Approved",
+            "type": "boolean"
+          },
+          "profile": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "maxProperties": 9,
+            "title": "Profile",
+            "type": "object"
+          },
+          "synthetic_sources_attested": {
+            "default": false,
+            "title": "Synthetic Sources Attested",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "approved",
+          "profile"
+        ],
+        "title": "AutomaticSupplement",
+        "type": "object"
+      },
+      "BulkBuild": {
+        "additionalProperties": false,
+        "properties": {
+          "automatic": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AutomaticSupplement"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "BulkBuild",
+        "type": "object"
+      },
       "BulkControl": {
         "additionalProperties": false,
         "properties": {
@@ -636,6 +681,33 @@
       "ImportResult": {
         "additionalProperties": false,
         "properties": {
+          "authorization_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "REQUIRED",
+                  "AUTHORIZED",
+                  "EXPIRED",
+                  "REVOKED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authorization Status"
+          },
+          "candidate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SimulationCandidate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "feasibility_status": {
             "title": "Feasibility Status",
             "type": "string"
@@ -672,6 +744,16 @@
           "local_simulation_allowed": {
             "title": "Local Simulation Allowed",
             "type": "boolean"
+          },
+          "simulation_receipt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SimulationReceipt"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -949,6 +1031,28 @@
       "ProviderCheck": {
         "additionalProperties": false,
         "properties": {
+          "actual_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Model"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
           "inference_verified": {
             "default": false,
             "title": "Inference Verified",
@@ -966,6 +1070,17 @@
             "title": "Missing",
             "type": "array"
           },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
           "models": {
             "items": {
               "type": "string"
@@ -973,9 +1088,87 @@
             "title": "Models",
             "type": "array"
           },
+          "next_step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Step"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan"
+          },
+          "remaining_requests": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Requests"
+          },
+          "reported_cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reported Cost Usd"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "synthetic_probe_used": {
+            "default": false,
+            "title": "Synthetic Probe Used",
+            "type": "boolean"
+          },
+          "total_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Tokens"
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
           }
         },
         "required": [
@@ -1031,6 +1224,23 @@
           "model"
         ],
         "title": "ProviderProfile",
+        "type": "object"
+      },
+      "ProviderTestRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "attested_zero_charge": {
+            "default": false,
+            "title": "Attested Zero Charge",
+            "type": "boolean"
+          },
+          "synthetic_inference": {
+            "default": false,
+            "title": "Synthetic Inference",
+            "type": "boolean"
+          }
+        },
+        "title": "ProviderTestRequest",
         "type": "object"
       },
       "Readiness": {
@@ -1754,6 +1964,142 @@
         ],
         "title": "SettingsView",
         "type": "object"
+      },
+      "SimulationCandidate": {
+        "additionalProperties": false,
+        "properties": {
+          "data_kind": {
+            "const": "hybrid",
+            "title": "Data Kind",
+            "type": "string"
+          },
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "fingerprint": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "purpose": {
+            "const": "phase65-local-research-simulation",
+            "title": "Purpose",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "scope": {
+            "const": "local-only",
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fingerprint",
+          "dataset_id",
+          "name",
+          "revision",
+          "data_kind",
+          "purpose",
+          "scope"
+        ],
+        "title": "SimulationCandidate",
+        "type": "object"
+      },
+      "SimulationConsent": {
+        "additionalProperties": false,
+        "properties": {
+          "attested": {
+            "title": "Attested",
+            "type": "boolean"
+          },
+          "fingerprint": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Fingerprint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fingerprint",
+          "attested"
+        ],
+        "title": "SimulationConsent",
+        "type": "object"
+      },
+      "SimulationReceipt": {
+        "additionalProperties": false,
+        "properties": {
+          "authorized_at": {
+            "title": "Authorized At",
+            "type": "string"
+          },
+          "authorized_by": {
+            "title": "Authorized By",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "grant_id": {
+            "pattern": "^[a-f0-9]{32}$",
+            "title": "Grant Id",
+            "type": "string"
+          },
+          "import_id": {
+            "pattern": "^[a-f0-9]{32}$",
+            "title": "Import Id",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          }
+        },
+        "required": [
+          "grant_id",
+          "import_id",
+          "authorized_by",
+          "authorized_at",
+          "expires_at"
+        ],
+        "title": "SimulationReceipt",
+        "type": "object"
+      },
+      "SimulationRevocation": {
+        "additionalProperties": false,
+        "properties": {
+          "fingerprint": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "grant_id": {
+            "pattern": "^[a-f0-9]{32}$",
+            "title": "Grant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fingerprint",
+          "grant_id"
+        ],
+        "title": "SimulationRevocation",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -2234,6 +2580,176 @@
         "summary": "Import Status"
       }
     },
+    "/api/v1/imports/{import_id}/local-simulation-grant": {
+      "post": {
+        "operationId": "grant_local_simulation_api_v1_imports__import_id__local_simulation_grant_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-f0-9]{32}$",
+              "title": "Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulationConsent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Grant Local Simulation"
+      }
+    },
+    "/api/v1/imports/{import_id}/local-simulation-grant/revoke": {
+      "post": {
+        "operationId": "revoke_local_simulation_api_v1_imports__import_id__local_simulation_grant_revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-f0-9]{32}$",
+              "title": "Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulationRevocation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke Local Simulation"
+      }
+    },
     "/api/v1/jobs/{job_id}": {
       "get": {
         "operationId": "get_job_api_v1_jobs__job_id__get",
@@ -2383,6 +2899,31 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "description": "One ZIP or individual PDF files.",
+                    "items": {
+                      "format": "binary",
+                      "type": "string"
+                    },
+                    "maxItems": 256,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "201": {
             "content": {
@@ -2590,6 +3131,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/BulkBuild"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -3035,6 +3593,161 @@
           }
         ],
         "summary": "Bulk Review"
+      }
+    },
+    "/api/v1/preparation/bulk/{job_id}/supplementary": {
+      "get": {
+        "operationId": "bulk_supplement_download_api_v1_preparation_bulk__job_id__supplementary_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-f0-9]{32}$",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Bulk Supplement Download"
+      }
+    },
+    "/api/v1/preparation/bulk/{job_id}/supplementary/{name}": {
+      "get": {
+        "operationId": "bulk_supplement_preview_api_v1_preparation_bulk__job_id__supplementary__name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-f0-9]{32}$",
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Bulk Supplement Preview"
       }
     },
     "/api/v1/preparation/bulk/{job_id}/tables": {
@@ -4757,6 +5470,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ProviderTestRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {

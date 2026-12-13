@@ -75,7 +75,7 @@ Retrieve the checked result at `GET /runs/{id}/result` and its ZIP at `GET /runs
 
 ## Model settings
 
-`GET /settings/providers` and `GET /settings/models` show installed, supported local models and configured role/owner mappings. Edit the host TOML and restart to apply changes to new workloads. The server verifies model identities when resuming an existing run. There is no HTTP provider mutation or endpoint override. A host may opt a specific synthetic conflict into the existing peer path with a fingerprint-keyed `peer_preferences` table mapping event IDs to `[day, period]`. The event must exist, the slot must be in the calendar and the event cannot have an immutable lock.
+`GET /settings/providers` and `GET /settings/models` show installed, supported local models and configured role/owner mappings. Edit the host TOML and restart to apply changes to new workloads. The server verifies model identities when resuming an existing run. Use the revisioned settings endpoint below to update provider profiles and role assignments locally. Trusted transport endpoints remain fixed. A host may opt a specific synthetic conflict into the existing peer path with a fingerprint-keyed `peer_preferences` table mapping event IDs to `[day, period]`. The event must exist, the slot must be in the calendar and the event cannot have an immutable lock.
 
 ## Persistence and reproduction
 
@@ -111,10 +111,9 @@ inference slot as scheduling and returns extraction diagnostics without publishi
   and credential presence. `POST /api/v1/settings/config` requires the decision-maker
   and the last read `expected_revision`. In `secret_updates`, omit or leave a
   credential value blank to preserve it, or send null to explicitly remove it.
-  `POST /api/v1/settings/providers/{provider}/test` tests saved metadata and
-  never requests model inference. Application planning blocks unverified external inference.
-- `POST /api/v1/preparation/bulk?request_id=...` accepts one multipart `file`
-  (ZIP with PDFs). The request ID is scoped to the authenticated actor and
+  `POST /api/v1/settings/providers/{provider}/test` checks saved metadata without model inference by default.
+  The Update 1.2 zero-charge test and dataset policy are described below.
+- `POST /api/v1/preparation/bulk?request_id=...` accepts one ZIP with PDFs or repeated multipart `file` fields with PDF documents. Use a single input type per request. The request ID is scoped to the authenticated actor and
   repeated uploads must have the same bytes. `GET /api/v1/preparation/bulk` lists
   that actor's jobs. Add `/{job_id}` to read status and per-document counts.
 - `POST /api/v1/preparation/bulk/{job_id}/control` accepts START, PAUSE, RESUME,
@@ -132,3 +131,12 @@ inference slot as scheduling and returns extraction diagnostics without publishi
 - Jobs and mutable credentials remain in private local state. Users without a
   matching job role cannot read another role's uploads. A PDF-only upload to
   the normalized importer returns the `SYLLABUS_ZIP_REQUIRES_PREPARATION` diagnostic.
+
+## Update 1.2 · scoped simulation and verification
+
+- `GET /imports/{id}` reports import validity, feasibility and current local simulation permission independently. A hybrid report contains the verified candidate identity, authorization status and any public receipt summary.
+- `POST /imports/{id}/local-simulation-grant` requires the decision-maker and JSON `{"fingerprint":"<verified fingerprint>","attested":true}`. The server verifies the immutable import bytes against its own candidate record. This local research authorization lasts 24 hours. An exact completed consent retry returns its receipt. A stale, expired or changed candidate requires new consent on a fresh import. Existing host grants retain their prior scope.
+- `POST /imports/{id}/local-simulation-grant/revoke` requires the decision-maker and the issued `grant_id` plus the exact fingerprint. Use the `import_id` from the receipt. Revocation is an idle-write operation. Subsequent run admission and resume check current permission. Completed results remain readable subject to the existing result role checks.
+- `POST /preparation/bulk/{id}/build` with no body or `{}` uses all twelve uploaded manual tables. To enable automatic supplementation send `{"automatic":{"approved":true,"synthetic_sources_attested":false,"profile":{}}}`. An empty profile uses LARGE defaults; explicit fields and semantics are documented in the [input contract](../integration/update-1.2/INPUT-CONTRACT.md). Supplied tables are authoritative. The result includes independent feasibility when built automatically.
+- `GET /preparation/bulk/{id}/supplementary` downloads the current 12-table ZIP with `X-Content-SHA256`. Append `/{filename}` for a bounded text preview. The normalized package remains separate under `/dataset`. Use the import workflow to authorize a generated hybrid package.
+- `POST /settings/providers/{provider}/test` with `{}` refreshes the exact saved model's account and metadata checks. `ZERO_COST_ELIGIBLE` indicates a time-limited OpenRouter receipt. A decision-maker can send `{"synthetic_inference":true,"attested_zero_charge":true}` for the separately guarded fixed server-side prompt. The endpoint freshly verifies eligibility before reserving the only allowed test attempt for that provider in the private state. It accepts no data payload, uses no paid fallback and distinguishes transport, quota, account plan, model, proof and response schema. Evidence for an eligible synthetic test confers no authority to route datasets externally.

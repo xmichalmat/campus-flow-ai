@@ -11,4 +11,7 @@ The separate `campus-flow-ai/ui` checkout uses the mock implementation of `Api`.
 | Escalation | GET /runs/{id}/cases/{id}, POST /decision | Authenticated bounded human action |
 | Feedback | POST /runs/{id}/feedback/preview or /approve, GET /jobs/{id} | Group-gap preference compiler and approval-bound child |
 | Final | GET /runs/{id}/result or /export | Independent checker and existing public export bytes |
-| Settings | GET /settings/providers and /settings/models | Host configuration and loopback Ollama inventory |
+| Settings | GET/POST /settings/config and POST /settings/providers/{provider}/test | Private revisioned settings, live metadata and zero-cost fixed synthetic probe |
+| Hybrid authorization | POST /imports/{id}/local-simulation-grant and /local-simulation-grant/revoke | Verified stored snapshot and authenticated decision-maker |
+| Syllabus preparation | POST /preparation/bulk and /preparation/bulk/{id}/build | Standalone parser, explicit profile, canonical import and separate feasibility |
+| Supplementary download | GET /preparation/bulk/{id}/supplementary and /supplementary/{name} | Current checksum-verified generation |

@@ -670,7 +670,9 @@ class Manager:
                 else:
                     if req.proposal_id not in row["previews"] or req.proposal_id in row["approvals"]:
                         raise APIError(409,"STALE_OR_USED_PROPOSAL")
-                    self.captured(entry, verify_models=False)
+                    snapshot = self.problem(entry["captured"]["dataset"]).snapshot
+                    if snapshot.manifest.data_kind == "hybrid" and not self.local_allowed(snapshot):
+                        raise APIError(403, "LOCAL_SIMULATION_GRANT_REQUIRED")
                     body["child_run_id"]=sha256((rid+req.proposal_id).encode()).hexdigest()[:32]
                     body["requires_model"]=False
                     callback=lambda:self.facade.preference_approve(principal,rid,req.proposal_id,expected_seq=req.expected_seq)

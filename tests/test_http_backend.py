@@ -362,3 +362,32 @@ def test_scoped_simulation_consent_survives_reload_and_can_be_revoked(local):
         assert not new["local_simulation_allowed"]
         assert c.post(f'{P}/imports/{new["import_id"]}/local-simulation-grant', headers=auth, json=consent).status_code == 200
     assert script.calls == 0
+
+
+def test_consent_expiry_and_staged_snapshot_validation(local, monkeypatch):
+    from datetime import timedelta
+    from campusflow.http_backend import simulation_grants
+
+    state, data, app, script = local
+    manifest = data / "catalog_manifest.json"
+    manifest.write_text(json.dumps(json.loads(manifest.read_bytes()) | {"data_kind": "hybrid"}))
+    with TestClient(app, base_url=BASE) as c:
+        auth = headers(state)
+        imported = import_result(c, data, auth).json()
+        fingerprint = imported["fingerprint"]
+        path = f'{P}/imports/{imported["import_id"]}/local-simulation-grant'
+        consent = {"fingerprint": fingerprint, "attested": True}
+        candidate_manifest = state / "datasets" / fingerprint / "catalog_manifest.json"
+        exact = candidate_manifest.read_bytes()
+        candidate_manifest.write_bytes(exact + b" ")
+        assert c.post(path, headers=auth, json=consent).json()["code"] == "SIMULATION_CANDIDATE_MISMATCH"
+        candidate_manifest.write_bytes(exact)
+        assert c.post(path, headers=auth, json=consent).status_code == 200
+        expired = simulation_grants.now() + timedelta(days=2)
+        monkeypatch.setattr(simulation_grants, "now", lambda: expired)
+        assert c.get(path.rsplit("/", 1)[0], headers=auth).json()["authorization_status"] == "EXPIRED"
+        assert c.post(path, headers=auth, json=consent).json()["code"] == "SIMULATION_CANDIDATE_STALE"
+        check = c.post(P + "/datasets/" + fingerprint + "/check-run", headers=auth,
+                       json={"mode": "replan", "local_simulation": True})
+        assert check.json()["blocking"][0]["code"] == "LOCAL_SIMULATION_GRANT_REQUIRED"
+    assert script.calls == 0

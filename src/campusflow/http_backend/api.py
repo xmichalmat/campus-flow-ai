@@ -505,7 +505,10 @@ def create_app(state, *, port=8000, origins=("http://127.0.0.1:5173","http://loc
         except BulkArchiveError as error:
             raise APIError(422,str(error)) from None
 
-    @protected.post("/preparation/bulk",status_code=201)
+    @protected.post("/preparation/bulk", status_code=201, openapi_extra={"requestBody": {
+        "required": True, "content": {"multipart/form-data": {"schema": {"type": "object", "required": ["file"],
+            "properties": {"file": {"type": "array", "minItems": 1, "maxItems": MAX_DOCUMENTS,
+                "items": {"type": "string", "format": "binary"}, "description": "One ZIP or individual PDF files."}}}}}}})
     async def bulk_upload(req: Request, request_id: RequestId):
         service,owner=bulk_service(req)
         return await receive_zip(req, lambda file: service.create(owner, request_id, file).public(), allow_pdfs=True)
