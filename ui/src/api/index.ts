@@ -1,19 +1,12 @@
-// The only place where the adapter is chosen. To connect a real backend in a future iteration,
-// replace `createMockApi` with a real implementation of `Api`.
+import { httpApi } from './http';
 import { getBrowserSessionStorage } from '../utils/storage';
 import { createMockApi } from './mock/adapter';
 import type { Api } from './types';
 
-// ?mockSpeed=0.2 speeds up the mock scenario replay (1 = default pace).
-function readMockSpeed(): number {
-  try {
-    const raw = new URLSearchParams(location.search).get('mockSpeed');
-    if (raw == null) return 1;
-    const speed = Number(raw);
-    return Number.isFinite(speed) && speed >= 0 ? speed : 1;
-  } catch {
-    return 1;
-  }
-}
-
-export const api: Api = createMockApi({ storage: getBrowserSessionStorage(), speed: readMockSpeed() });
+// The mock path is opt-in and compiled only into development mode.
+const params = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
+const speed = Number(params.get('mockSpeed') ?? 1);
+export const explicitMock = import.meta.env.DEV && params.get('mock') === '1';
+export const api: Api = explicitMock
+  ? createMockApi({ storage: getBrowserSessionStorage(), speed: Number.isFinite(speed) && speed >= 0 ? speed : 1 })
+  : httpApi;

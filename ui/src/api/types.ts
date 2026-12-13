@@ -110,6 +110,7 @@ export interface Capabilities {
   supports_conflict_limit?: boolean;
   supports_manual_proposal?: boolean;
   supports_assistant_mock?: boolean;
+  runtimeNotice?: string;
 }
 
 // ---------- Run (POST /runs, GET /runs/{run_id}) ----------
@@ -168,6 +169,14 @@ export interface Metrics {
   llm_latency_ms: number | null;
   budget_remaining_s: number | null;
 }
+export interface Participation {
+  status?: string;
+  llm_attempted?: number;
+  llm_consumed?: number;
+  quality_model_guided_probes?: number;
+  fallback_commits?: number;
+}
+
 export interface RunSnapshot {
   run_id: Id;
   parent_run_id: Id | null;
@@ -176,6 +185,8 @@ export interface RunSnapshot {
   config: RunConfig;
   mock: boolean;
   status: RunStatus;
+  runtimeStatus?: string;
+  participation?: Participation | null;
   phase: string | null;
   solver_status: string | null;
   started_at: string;
@@ -225,7 +236,7 @@ export interface RunEvent {
 
 // ---------- Escalation and human decision ----------
 
-export type DecisionAction = 'APPROVE_ALTERNATIVE' | 'REJECT_ALTERNATIVE' | 'REQUEST_ALTERNATIVE' | 'ADD_PREFERENCE' | 'KEEP_OPEN' | 'TERMINATE_RUN' | 'APPROVE_UNLOCK';
+export type DecisionAction = 'DEFER' | 'ABORT' | 'RESUME' | 'APPROVE_ALTERNATIVE' | 'REJECT_ALTERNATIVE' | 'REQUEST_ALTERNATIVE' | 'ADD_PREFERENCE' | 'KEEP_OPEN' | 'TERMINATE_RUN' | 'APPROVE_UNLOCK';
 export type DecisionState = 'ACCEPTED' | 'VERIFYING' | 'APPLIED' | 'REJECTED' | 'REQUIRES_NEW_RUN';
 export interface Alternative {
   alternative_id: Id;
@@ -301,6 +312,8 @@ export interface RunResult {
   backend_version: string;
   git_revision: string | null;
   files: ResultFile[];
+  exportAvailable?: boolean;
+  qualityReport?: Record<string, unknown> | null;
 }
 
 // ---------- Provisional UI 1.1 mock extensions (manual move proposal & assistant mock) ----------

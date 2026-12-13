@@ -27,6 +27,7 @@ export const codes = {
   },
   actor: { coordinator: 'Koordinátor', validator: 'Validátor', solver: 'Solver', human: 'Operátor' },
   action: {
+    DEFER: 'Odložit', ABORT: 'Ukončit', RESUME: 'Pokračovat',
     APPROVE_ALTERNATIVE: 'Schválit alternativu', REJECT_ALTERNATIVE: 'Odmítnout alternativu', REQUEST_ALTERNATIVE: 'Požádat o novou alternativu',
     ADD_PREFERENCE: 'Přidat upřesnění', KEEP_OPEN: 'Ponechat otevřené', TERMINATE_RUN: 'Ukončit běh', APPROVE_UNLOCK: 'Schválit interní odemčení',
   },

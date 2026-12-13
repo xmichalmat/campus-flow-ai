@@ -1,0 +1,386 @@
+import { ApiError, type Api, type Assignment, type CaseDossier, type DecisionAction, type Dataset,
+  type Issue, type Mode, type Participation, type RunEvent, type RunSnapshot, type RunStatus, type RunResult } from './types';
+
+interface ModelSettings {
+  provider: string;
+  available: string[];
+  assignments: Record<string, string>;
+  requested_temperature: number;
+  local_only: boolean;
+  ready: boolean;
+}
+
+interface WireAssignment extends Omit<Assignment, 'period_id'> { period: number }
+interface WireRun {
+  run_id: string; parent_run_id: string | null; dataset_fingerprint: string; mode: Mode;
+  raw_status: string; termination: string | null; seq: number; revision: number;
+  complete: boolean; valid: boolean; total: number; assigned: number; operations: number;
+  configured_options: { seconds: number };
+  participation: Participation | null;
+  open_cases: { case_id: string; remaining: number; failed_attempts: number }[];
+}
+interface WireBoard {
+  run_id: string; seq: number; revision: number; assignments: WireAssignment[];
+}
+interface WireEvent {
+  run_id: string; seq: number; stage: string; source: string; revision: number;
+  actor: string | null; data: RunEvent['payload'];
+}
+interface EventPage { events: WireEvent[]; next_cursor: number; last_seq: number }
+interface WireDataset {
+  snapshot_id: string; name: string; dataset_id: string; dataset_revision: number;
+  format_version: string; academic_period: string; data_kind: string;
+  counts: Omit<Dataset['counts'], 'components'> & { courses: number };
+  days: number[];
+  periods: { period: number; start_minute: number; end_minute: number }[];
+  existing_schedule: { assignments: WireAssignment[]; unassigned_event_ids: string[] } | null;
+  timetable_entities: {
+    buildings: Record<string, Omit<Dataset['buildings'][number], 'building_id'>>;
+    rooms: Record<string, Omit<Dataset['rooms'][number], 'room_id' | 'name'>>;
+    teachers: Record<string, Omit<Dataset['teachers'][number], 'teacher_id'>>;
+    groups: Record<string, Omit<Dataset['groups'][number], 'group_id'>>;
+    agents: Record<string, Omit<Dataset['agents'][number], 'agent_id'>>;
+    courses: Record<string, Omit<Dataset['components'][number], 'component_id' | 'course_id'> & { parent_course_id: string | null }>;
+    sections: Record<string, Omit<Dataset['sections'][number], 'section_id' | 'component_id' | 'name'> & { course_id: string }>;
+    events: Record<string, Omit<Dataset['events'][number], 'event_id' | 'component_id'> & { course_id: string }>;
+  };
+}
+interface WireCase {
+  case_id: string; run_id: string; revision: number; seq: number; reason: string | null;
+  unassigned_event_ids: string[]; failed_attempts: number; remaining_attempts: number; legal_actions: string[];
+  history: { seq: number; stage: string; status: string | null }[];
+}
+interface Job {
+  job_id: string; run_id: string | null; state: string; outcome?: string;
+  result?: Record<string, unknown>; child_run_id?: string | null;
+}
+export interface PrepJob {
+  job_id: string; mode: 'prepared' | 'live_sample'; state: 'QUEUED' | 'RUNNING' | 'VALIDATING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+  outcome: string | null; import_id: string | null; report: Record<string, unknown> | null;
+}
+
+let token = '';
+export function setLocalToken(value: string) { token = value.trim(); }
+export function hasLocalToken() { return !!token; }
+
+async function request(path: string, init?: RequestInit) {
+  const headers = new Headers(init?.headers);
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  const response = await fetch(`/api/v1${path}`, { ...init, headers, cache: 'no-store', credentials: 'omit', redirect: 'error' });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({})) as { code?: string };
+    const code = body.code ?? `HTTP_${response.status}`;
+    throw new ApiError(code, code === 'AUTHENTICATION_REQUIRED' ? 'Připojte místní přístupový token.' : 'Backend požadavek odmítl.');
+  }
+  return response;
+}
+async function json<T>(path: string, init?: RequestInit): Promise<T> {
+  return (await request(path, init)).json() as Promise<T>;
+}
+const post = (body: object): RequestInit => ({
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+});
+const id = encodeURIComponent;
+const runPath = (rid: string) => `/runs/${id(rid)}`;
+const pause = (delay: number) => new Promise<void>(resolve => setTimeout(resolve, delay));
+const convert = ({ period, ...row }: WireAssignment): Assignment => ({ ...row, period_id: period });
+const board = (rows: WireAssignment[]) => Object.fromEntries(rows.map(row => [row.event_id, convert(row)]));
+
+const statuses: Record<string, RunStatus> = {
+  READY: 'STARTING', RUNNING: 'RUNNING', PAUSE_PENDING: 'RUNNING', PAUSED_PENDING: 'RUNNING',
+  PAUSED: 'PAUSED', CANCEL_PENDING: 'STOPPING', CANCELLED_PENDING: 'STOPPING',
+  CANCELLED: 'STOPPED', HUMAN_HANDOFF: 'WAITING_FOR_HUMAN', DONE: 'FINISHED',
+  VALIDATED_EXISTING: 'FINISHED', INTERRUPTED: 'PAUSED', FAILED: 'FAILED', EXISTING_SCHEDULE_REQUIRED: 'FAILED',
+};
+const status = (row: WireRun) => statuses[row.raw_status] ?? 'FAILED';
+const entries = <Value, Output>(values: Record<string, Value>, map: (key: string, item: Value) => Output) =>
+  Object.entries(values).map(([key, item]) => map(key, item));
+
+function mapDataset(row: WireDataset): Dataset {
+  const e = row.timetable_entities;
+  return {
+    snapshot_id: row.snapshot_id, dataset_id: row.dataset_id, name: row.name, revision: row.dataset_revision,
+    format_version: row.format_version, academic_period: row.academic_period, data_kind: row.data_kind,
+    manifest_hash: row.snapshot_id, solvability: 'NOT_TESTED', mock: false,
+    counts: { ...row.counts, components: row.counts.courses },
+    calendar: { days: row.days, periods: row.periods.map(({ period, ...slot }) => ({ ...slot, period_id: period })) },
+    buildings: entries(e.buildings, (building_id, item) => ({ building_id, ...item })),
+    teachers: entries(e.teachers, (teacher_id, item) => ({ teacher_id, ...item })),
+    groups: entries(e.groups, (group_id, item) => ({ group_id, ...item })),
+    rooms: entries(e.rooms, (room_id, item) => ({ room_id, name: room_id, ...item })),
+    agents: entries(e.agents, (agent_id, item) => ({ agent_id, ...item })),
+    courses: entries(e.courses, (course_id, { name, parent_course_id }) => ({ course_id, name, parent_course_id })),
+    components: entries(e.courses, (course_id, item) => ({ ...item, component_id: course_id, course_id })),
+    sections: entries(e.sections, (section_id, { course_id, ...item }) => ({ ...item, section_id, name: section_id, component_id: course_id })),
+    events: entries(e.events, (event_id, { course_id, ...item }) => ({ ...item, event_id, component_id: course_id })),
+    existing_schedule: row.existing_schedule && { ...row.existing_schedule, assignments: row.existing_schedule.assignments.map(convert) },
+  };
+}
+
+function snapshot(row: WireRun, schedule: WireBoard, dataset: Dataset): RunSnapshot {
+  return {
+    run_id: row.run_id, parent_run_id: row.parent_run_id, parent_case_id: null, snapshot_id: row.dataset_fingerprint,
+    config: { mode: row.mode, planner: row.mode === 'validate_existing' ? null : 'multiagent',
+      time_budget_s: row.configured_options.seconds, penalize_changes: null },
+    status: status(row), runtimeStatus: row.raw_status, participation: row.participation, mock: false,
+    started_at: '', finished_at: null, phase: row.raw_status, solver_status: row.termination,
+    cursor: row.seq, board_revision: row.revision, board: board(schedule.assignments),
+    reference: dataset.existing_schedule && Object.fromEntries(dataset.existing_schedule.assignments.map(r => [r.event_id, r])),
+    agents: [], proposals: [], validation: null,
+    conflicts: row.open_cases.map(c => ({
+      case_id: c.case_id, type: 'HUMAN_HANDOFF', rule: '—', status: 'WAITING_FOR_HUMAN', escalated: true, event_ids: [],
+      affected_count: c.remaining, last_failure: null, attempts: null,
+    })),
+    metrics: { solver_ops: row.operations, offers: null, vetoes: null, agreements: null,
+      llm_calls: row.participation?.llm_attempted ?? null, llm_tokens: null, llm_latency_ms: null, budget_remaining_s: null },
+  };
+}
+
+function mapEvent(row: WireEvent): RunEvent {
+  const source = row.source === 'MODEL' && row.data.consumed ? 'LLM'
+    : row.source === 'FALLBACK' ? 'FALLBACK'
+    : row.source === 'DETERMINISTIC' ? 'DETERMINISTIC'
+    : row.source === 'HUMAN' ? 'HUMAN' : 'SYSTEM';
+  return {
+    schema_version: 'ui-events/1.0', run_id: row.run_id, seq: row.seq, timestamp: '',
+    type: row.stage, board_revision: row.revision, actor_id: row.actor, decision_source: source,
+    payload: { ...row.data, backend_source: row.source, stage: row.stage },
+  };
+}
+
+async function eventHistory(rid: string, after: number, signal?: AbortSignal) {
+  const events: RunEvent[] = [];
+  let cursor = after;
+  let end: number | undefined;
+  do {
+    const page: EventPage = await json(`${runPath(rid)}/events?after=${cursor}`, { signal });
+    end ??= page.last_seq;
+    if (page.next_cursor === cursor && cursor < end) throw new ApiError('EVENT_GAP', 'Neúplná historie událostí.');
+    events.push(...page.events.filter(e => e.seq <= end!).map(mapEvent));
+    cursor = page.next_cursor;
+  } while (cursor < end);
+  return events;
+}
+
+async function serveEvents(rid: string, after: number, signal: AbortSignal, emit: (e: RunEvent) => void) {
+  let cursor = after;
+  const deliver = (event: RunEvent) => {
+    if (event.run_id !== rid || event.seq <= cursor) return;
+    if (event.seq !== cursor + 1) throw new ApiError('EVENT_GAP', 'Mezera v historii událostí.');
+    cursor = event.seq;
+    emit(event);
+  };
+  while (!signal.aborted) {
+    try {
+      const response = await request(`${runPath(rid)}/events/stream?after=${cursor}`, {
+        headers: { 'Last-Event-ID': String(cursor) }, signal,
+      });
+      if (!response.body) throw new Error('Empty event stream');
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      try {
+        let buffer = '';
+        while (!signal.aborted) {
+          const part = await reader.read();
+          if (part.done) break;
+          buffer += part.value;
+          const frames = buffer.split('\n\n');
+          buffer = frames.pop() ?? '';
+          for (const frame of frames) {
+            const data = frame.split('\n').filter(line => line.startsWith('data: ')).map(line => line.slice(6)).join('\n');
+            if (data) deliver(mapEvent(JSON.parse(data) as WireEvent));
+          }
+        }
+      } finally {
+        await reader.cancel().catch(() => {});
+        reader.releaseLock();
+      }
+    } catch (error) {
+      if (signal.aborted) return;
+      if (error instanceof ApiError && error.code === 'AUTHENTICATION_REQUIRED') throw error;
+      for (let attempt = 0; attempt < 4 && !signal.aborted; attempt++) {
+        (await eventHistory(rid, cursor, signal)).forEach(deliver);
+        await pause(900);
+      }
+    }
+  }
+}
+
+async function revision(rid: string, request_id: string) {
+  const row = await json<WireRun>(runPath(rid));
+  return { request_id, expected_seq: row.seq, expected_revision: row.revision };
+}
+async function complete(job: Job) {
+  for (let i = 0; i < 120; i++) {
+    if (job.state === 'COMPLETED') return job;
+    if (!['ACCEPTED', 'RUNNING', 'PENDING'].includes(job.state)) {
+      throw new ApiError(job.outcome ?? job.state, 'Backend akci neprovedl.');
+    }
+    await pause(500);
+    job = await json<Job>(`/jobs/${id(job.job_id)}`);
+  }
+  throw new ApiError('JOB_STILL_RUNNING', 'Backend zatím požadavek nedokončil.');
+}
+
+export const live = {
+  models: () => json<ModelSettings>('/settings/models'),
+  ready: async () => {
+    try { return await json<{ ready: boolean }>('/ready'); }
+    catch (error) { if (error instanceof ApiError && error.code === 'HTTP_503') return { ready: false }; throw error; }
+  },
+  prepare: (mode: PrepJob['mode']) => json<PrepJob>('/preparation/jobs', post({ mode })),
+  prepStatus: (jobId: string) => json<PrepJob>(`/preparation/jobs/${id(jobId)}`),
+  cancelPrep: (jobId: string) => json<PrepJob>(`/preparation/jobs/${id(jobId)}/cancel`, { method: 'POST' }),
+  command: async (rid: string, action: 'PAUSE' | 'RESUME' | 'CANCEL', requestId: string) => {
+    let job: Job;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        job = await json<Job>(`${runPath(rid)}/commands`, post({ ...await revision(rid, requestId), action }));
+        break;
+      } catch (problem) {
+        // Only a rejected, stale precondition may be retried. Never retry an ambiguous admission.
+        if (attempt === 4 || !(problem instanceof ApiError) || problem.code !== 'STALE_RUN_REVISION') throw problem;
+      }
+    }
+    return complete(job);
+  },
+  preview: async (rid: string, text: string) => complete(await json<Job>(`${runPath(rid)}/feedback/preview`,
+    post({ ...await revision(rid, crypto.randomUUID()), text }))),
+  approve: async (rid: string, proposal_id: string) => complete(await json<Job>(`${runPath(rid)}/feedback/approve`,
+    post({ ...await revision(rid, crypto.randomUUID()), proposal_id }))),
+  export: async (rid: string) => {
+    const response = await request(`${runPath(rid)}/export`);
+    const bytes = await response.arrayBuffer();
+    const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(x => x.toString(16).padStart(2, '0')).join('');
+    if (hash !== response.headers.get('X-Content-SHA256')) throw new ApiError('EXPORT_HASH_MISMATCH', 'Kontrolní součet exportu nesouhlasí.');
+    return new Blob([bytes], { type: 'application/zip' });
+  },
+};
+
+const imports = new Map<string, string>();
+const datasets = new Map<string, Dataset>();
+let version = '—';
+const issues = (rows: { code: string; message?: string; severity?: Issue['severity']; file?: string; pointer?: string }[]): Issue[] =>
+  rows.map(row => ({ ...row, message: row.message ?? row.code, severity: row.severity ?? 'ERROR' }));
+const unsupported = async (): Promise<never> => { throw new ApiError('UNSUPPORTED', 'Tato operace není dostupná v místním API.'); };
+
+export const httpApi: Api = {
+  async getCapabilities() {
+    const c = await json<{ facade_version: string; facade_source: string; modes: Mode[]; commands: string[]; notice: string }>('/capabilities');
+    version = c.facade_version;
+    return { backend_version: version, git_revision: null, mock: false, modes: c.modes,
+      planners: ['multiagent'], commands: { stop: c.commands.includes('CANCEL'), pause: c.commands.includes('PAUSE') },
+      penalize_changes: false, time_budget_s: { min: 1, max: 900, default: 540 }, runtimeNotice: c.notice };
+  },
+  async importDataset({ files }) {
+    if (files.length !== 1) throw new ApiError('ZIP_MULTIPART_REQUIRED', 'Vyberte jeden soubor ZIP.');
+    const form = new FormData();
+    form.append('file', files[0]);
+    const row = await json<{ import_id: string }>('/datasets/import', { method: 'POST', body: form });
+    imports.set(row.import_id, files[0].name);
+    return row;
+  },
+  async getImport(importId) {
+    const row = await json<{ import_id: string; import_status: 'ACCEPTED' | 'REJECTED'; fingerprint: string | null; issues: Parameters<typeof issues>[0] }>(`/imports/${id(importId)}`);
+    return { import_id: row.import_id, file_name: imports.get(row.import_id) ?? 'CampusFlow ZIP', status: row.import_status,
+      gates: [], issues: issues(row.issues), snapshot_id: row.fingerprint, mock: false };
+  },
+  async getDataset(fingerprint) {
+    const existing = datasets.get(fingerprint);
+    if (existing) return existing;
+    const value = mapDataset(await json<WireDataset>(`/datasets/${id(fingerprint)}`));
+    datasets.set(fingerprint, value);
+    return value;
+  },
+  async checkRun(fingerprint, config) {
+    const row = await json<{ g6: 'PASSED' | 'FAILED'; blocking: Parameters<typeof issues>[0] }>(
+      `/datasets/${id(fingerprint)}/check-run`, post({ mode: config.mode, local_simulation: config.mode !== 'validate_existing' }),
+    );
+    return { g6: row.g6, blocking: issues(row.blocking) };
+  },
+  async startRun(fingerprint, config, request_id) {
+    const row = await json<Job>('/runs', post({
+      request_id, dataset_fingerprint: fingerprint, mode: config.mode, policy: 'H68_ACTIVE',
+      local_simulation: config.mode !== 'validate_existing',
+      options: { seconds: config.time_budget_s ?? 540, quality_seconds: 90 },
+    }));
+    if (!row.run_id) throw new ApiError('NO_RUN_ID', 'Backend nevrátil identifikátor běhu.');
+    return { run_id: row.run_id };
+  },
+  async listRuns() {
+    return (await json<WireRun[]>('/runs')).map(row => ({
+      run_id: row.run_id, parent_run_id: row.parent_run_id, parent_case_id: null, snapshot_id: row.dataset_fingerprint,
+      mode: row.mode, status: status(row), started_at: '', planner: row.mode === 'validate_existing' ? null : 'multiagent',
+      verdict: row.complete && row.valid ? 'VALID_COMPLETE' : null,
+    }));
+  },
+  async getRun(rid) {
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const row = await json<WireRun>(runPath(rid));
+      const schedule = await json<WireBoard>(`${runPath(rid)}/schedule`);
+      if (row.run_id === schedule.run_id && row.seq === schedule.seq && row.revision === schedule.revision) {
+        return snapshot(row, schedule, await httpApi.getDataset(row.dataset_fingerprint));
+      }
+    }
+    throw new ApiError('SNAPSHOT_INCONSISTENT', 'Stav běhu se mění. Zkuste obnovení.');
+  },
+  getEvents: eventHistory,
+  subscribe(rid, after, emit, onDisconnect) {
+    const controller = new AbortController();
+    void serveEvents(rid, after, controller.signal, emit).catch(() => {
+      if (!controller.signal.aborted) onDisconnect();
+    });
+    return () => controller.abort();
+  },
+  async sendCommand(rid, cmd) {
+    await live.command(rid, 'CANCEL', cmd.request_id);
+    return { accepted: true };
+  },
+  async getCase(rid, caseId) {
+    const c = await json<WireCase>(`${runPath(rid)}/cases/${id(caseId)}`);
+    return {
+      run_id: rid, board_revision: c.revision, reason_code: c.reason, summary: c.reason ?? 'Běh čeká na rozhodnutí.',
+      case: { case_id: c.case_id, status: 'WAITING_FOR_HUMAN', escalated: true, type: 'HUMAN_HANDOFF', rule: '—',
+        event_ids: c.unassigned_event_ids, affected_count: c.unassigned_event_ids.length, last_failure: null,
+        attempts: { used: c.failed_attempts, limit: c.failed_attempts+c.remaining_attempts } },
+      party_agent_ids: [], group_ids: [], facts: [], unknowns: [], arguments: [], closure: null,
+      history: c.history.map(item => ({ actor_id: 'coordinator', text: `#${item.seq} · ${item.stage}`, result: item.status ?? '—' })),
+      alternatives: [], decisions: [],
+      allowed_actions: c.legal_actions.map(action => ({ action: action as DecisionAction, allowed: true, impact: action })),
+    } satisfies CaseDossier;
+  },
+  async decide(rid, caseId, req) {
+    if (!['DEFER', 'ABORT', 'RESUME'].includes(req.action)) return unsupported();
+    const path = `${runPath(rid)}/cases/${id(caseId)}`;
+    const current = await json<WireCase>(path);
+    if (current.revision !== req.expected_board_revision) return {
+      request_id: req.request_id, outcome: 'STALE_REVISION', message: 'Případ byl mezitím změněn.', board_revision: current.revision,
+    };
+    await complete(await json<Job>(`${path}/decision`, post({ request_id: req.request_id,
+      expected_seq: current.seq, expected_revision: current.revision, action: req.action })));
+    return { request_id: req.request_id, outcome: 'ACCEPTED', message: 'Backend rozhodnutí zpracoval.', board_revision: current.revision };
+  },
+  listFeedback: async () => [],
+  postFeedback: unsupported,
+  confirmFeedback: unsupported,
+  async getResult(rid) {
+    const data = await json<{ run: WireRun; validation: { complete: boolean; valid: boolean; missing: string[];
+      violations: { rule: string; events: string[]; detail: string }[] };
+      quality: Record<string, unknown> | null; export_available: boolean }>(`${runPath(rid)}/result`);
+    const run = await httpApi.getRun(rid);
+    const v = data.validation;
+    const validation: RunResult['validation'] = {
+      total: data.run.total, assigned: data.run.assigned, missing_event_ids: v.missing,
+      hard_violations: v.violations.map(item => ({ ...item, type: item.rule, event_ids: item.events, message: item.detail })),
+      by_rule: {}, independent_replay: v.valid ? 'PASSED' : 'FAILED',
+    };
+    for (const item of validation.hard_violations) validation.by_rule[item.rule] = (validation.by_rule[item.rule] ?? 0) + 1;
+    return {
+      run, validation, verdict: run.config.mode === 'validate_existing' ? 'VALIDATION_REPORT' : v.valid && v.complete
+        ? 'VALID_COMPLETE' : !v.complete ? 'INCOMPLETE' : 'INVALID',
+      soft_metrics: data.quality ? Object.entries(data.quality).filter((entry): entry is [string, number] => typeof entry[1] === 'number')
+        .map(([name, value]) => ({ name, value, unit: '', definition: '' })) : null,
+      backend_version: version, git_revision: null, files: [], exportAvailable: data.export_available,
+      qualityReport: data.quality,
+    };
+  },
+};

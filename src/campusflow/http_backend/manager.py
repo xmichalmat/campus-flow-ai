@@ -85,6 +85,7 @@ class Manager:
         self.lock = RLock()
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="campusflow-local")
         self.busy = None
+        self.preparation_inference = False
         self.active_control = {}
         self.closing = False
         self.inventory = inventory or Inventory()
@@ -269,8 +270,17 @@ class Manager:
         return identifier
 
     def ensure_idle(self):
-        if self.closing or self.busy is not None:
+        if self.closing or self.busy is not None or self.preparation_inference:
             raise APIError(409,"WORKER_BUSY")
+
+    def reserve_preparation_inference(self):
+        with self.lock:
+            self.ensure_idle()
+            self.preparation_inference=True
+
+    def release_preparation_inference(self):
+        with self.lock:
+            self.preparation_inference=False
 
     def get_models(self):
         visible=self.inventory()

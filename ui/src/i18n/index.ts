@@ -14,7 +14,7 @@ export const NA = t.common.unavailable;
 
 export const fmtMin = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 const timeFormat = new Intl.DateTimeFormat(t.common.locale, { timeStyle: 'medium' });
-export const fmtTime = (iso: string) => timeFormat.format(new Date(iso));
+export const fmtTime = (iso: string) => iso ? timeFormat.format(new Date(iso)) : NA;
 export const fmtDuration = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -56,6 +56,9 @@ export function toneOf(e: RunEvent): Tone {
 export function describe(e: RunEvent, ds: Dataset | null): { text: string; result: string } {
   const p = e.payload;
   const tl = t.timeline;
+  if (typeof p.backend_source === 'string') {
+    return { text: e.type, result: [p.backend_source, p.status, p.choice, p.model, p.consumed === true && 'použito'].filter(Boolean).join(' · ') };
+  }
   const slots = (xs: Assignment[] = []) => xs.map(x => `${x.event_id} (${slotText(x, ds)})`).join('; ');
   const ids = (xs: string[] = []) => xs.join(', ');
   switch (e.type) {

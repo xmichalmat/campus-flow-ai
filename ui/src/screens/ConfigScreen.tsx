@@ -149,6 +149,7 @@ export function ConfigScreen() {
     return (
       <div className="page">
         <h1>{tx.title}</h1>
+
         <p className="empty">
           {tx.needsDatasetBefore}
           <a href="#/datasets">{tx.importLink}</a>
@@ -200,6 +201,7 @@ export function ConfigScreen() {
   return (
     <div className="page">
       <h1>{tx.title}</h1>
+      {caps.runtimeNotice && <Notice>{caps.runtimeNotice}</Notice>}
       {s.draft?.parent_run_id && (
         <Notice>
           {tx.followUp.run}

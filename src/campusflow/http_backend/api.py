@@ -25,6 +25,7 @@ from .contracts import (
     Health, Id, ImportResult, Job, ModelSettings, Preview, Readiness, ResultView, RunCreate, RunView, Schedule,
     RunPreflight, RunPreflightResult,
 )
+from .preparation import Preparation, PreparationJob, PreparationRequest
 from .manager import APIError, MAX_UPLOAD, Manager
 from .storage import ROLES, private_read
 
@@ -124,7 +125,7 @@ class LocalBoundary:
 
 
 def create_app(state, *, port=8000, origins=("http://127.0.0.1:5173","http://localhost:5173"),
-               models=None, private_grants=(), inventory=None, router=None, peer_preferences=None):
+               models=None, private_grants=(), inventory=None, router=None, peer_preferences=None, preparation=None):
     state=Path(state)
     tokens={role:private_read(state / f"{role}.token").strip() for role in ROLES}
     if any(len(x)<43 for x in tokens.values()) or len(set(tokens.values()))!=3:
@@ -136,9 +137,12 @@ def create_app(state, *, port=8000, origins=("http://127.0.0.1:5173","http://loc
         app.state.manager=Manager(state,model_assignments=assignments,private_grants=private_grants,
                                   inventory=inventory,router=router,peer_preferences=peer_preferences)
         app.state.streams=asyncio.Semaphore(STREAM_COUNT)
+        app.state.preparation=Preparation(state,*preparation,app.state.manager) if preparation else None
         try:
             yield
         finally:
+            if app.state.preparation:
+                await app.state.preparation.close()
             await asyncio.to_thread(app.state.manager.close)
 
     app=FastAPI(title="CampusFlow local HTTP API",version="1.0",openapi_url="/api/v1/openapi.json",
@@ -366,6 +370,34 @@ def create_app(state, *, port=8000, origins=("http://127.0.0.1:5173","http://loc
     @protected.get("/settings/models",response_model=ModelSettings)
     def settings(req:Request):
         return manager(req).get_models()
+
+    def preparation_service(req):
+        actor(req,*writers)
+        service=req.app.state.preparation
+        if not service or not service.available:
+            raise APIError(503,"PREPARATION_CLI_UNAVAILABLE")
+        return service
+
+    @protected.post("/preparation/jobs",status_code=202,response_model=PreparationJob)
+    async def start_preparation(req: Request, body: PreparationRequest):
+        service=preparation_service(req)
+        job=service.start(actor(req).actor,body.mode)
+        if job is None:
+            raise APIError(409,"PREPARATION_JOB_ACTIVE")
+        return job
+
+    @protected.get("/preparation/jobs/{job_id}",response_model=PreparationJob)
+    async def get_preparation(req: Request, job_id: Id):
+        job=preparation_service(req).get(actor(req).actor,job_id)
+        if job is None:
+            raise APIError(404,"PREPARATION_JOB_NOT_FOUND")
+        return job
+
+    @protected.post("/preparation/jobs/{job_id}/cancel",response_model=PreparationJob)
+    async def cancel_preparation(req: Request, job_id: Id):
+        job=await get_preparation(req,job_id)
+        await preparation_service(req).cancel(job)
+        return job
 
     app.include_router(protected)
     return app

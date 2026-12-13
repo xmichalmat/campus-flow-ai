@@ -1,3 +1,4 @@
+import { PreparationPanel } from '../components/PreparationPanel';
 // Screen A: dataset import, validation gates, read-only entity browser and existing schedule preview (M01, M04).
 import { ArrowRight, CheckCircle, CircleDashed, CircleNotch, DownloadSimple, FolderOpen, MinusCircle, UploadSimple, XCircle } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
@@ -321,6 +322,7 @@ export function ImportScreen() {
   return (
     <div className="page">
       <h1>{tx.title}</h1>
+      {!s.caps?.mock && <PreparationPanel disabled={busy} />}
       <Panel title={tx.importTitle}>
         <div className={`dropzone ${over ? 'over' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
           <p>{tx.dropHintBefore}<span className="mono">campusflowai/1.0</span>{tx.dropHintAfter}</p>
@@ -328,9 +330,9 @@ export function ImportScreen() {
             <button type="button" className={`btn ${ds ? '' : 'primary'}`} disabled={busy} onClick={() => zipRef.current?.click()}>
               <UploadSimple size={16} aria-hidden /> {tx.chooseZip}
             </button>
-            <button type="button" className="btn" disabled={busy} onClick={() => dirRef.current?.click()}>
+            {s.caps?.mock && <button type="button" className="btn" disabled={busy} onClick={() => dirRef.current?.click()}>
               <FolderOpen size={16} aria-hidden /> {tx.chooseDirectory}
-            </button>
+            </button>}
           </div>
           <input ref={zipRef} type="file" accept=".zip,application/zip" hidden onChange={e => { sendFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
           <input ref={dirRef} type="file" hidden multiple {...{ webkitdirectory: '' }} onChange={e => { sendFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />

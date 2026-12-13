@@ -148,7 +148,7 @@ export function TimetableScreen({ initialSource, initialRunId }: Props) {
         <h1>{t.app.nav.timetable}</h1>
         <div className="actions">
           {s.caps?.mock && <Badge tone="warn">{t.app.mockBadge}</Badge>}
-          {viewDs && (
+          {viewDs && s.caps?.mock && (
             <button
               type="button"
               className="btn"
@@ -255,11 +255,11 @@ export function TimetableScreen({ initialSource, initialRunId }: Props) {
               reference={viewRef}
               conflicts={viewConflicts}
               caseHref={source === 'active' ? id => `#/${caseRoute(id)}` : undefined}
-              onProposeMove={evId => setProposalEventId(evId)}
-              onOpenAssistant={evId => {
+              onProposeMove={s.caps?.mock ? evId => setProposalEventId(evId) : undefined}
+              onOpenAssistant={s.caps?.mock ? evId => {
                 setAssistantEventId(evId);
                 setAssistantOpen(true);
-              }}
+              } : undefined}
             />
           </Panel>
         </>

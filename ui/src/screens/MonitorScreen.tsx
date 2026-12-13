@@ -1,3 +1,4 @@
+import { live } from '../api/http';
 // Screen C: scheduling monitor (M02, M04, M09). Shows only the state and events from the backend/mock.
 import { ArrowDown, ArrowRight, ArrowsClockwise, ChatsCircle, CheckCircle, ClockCountdown, FlagCheckered, Flask, Hourglass, ListChecks, MagnifyingGlass, Pause, Play, Scales, Stop, StopCircle, UserFocus, WifiSlash, XCircle } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -401,6 +402,7 @@ export function MonitorScreen() {
   const [tab, setTab] = useState(lastTab);
   const [confirmStop, setConfirmStop] = useState(false);
   const [stopSent, setStopSent] = useState(false);
+  const [commandBusy, setCommandBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const stopId = useRef(newId('cmd'));
   const stopRef = useRef<HTMLButtonElement>(null);
@@ -412,7 +414,7 @@ export function MonitorScreen() {
   const byType = Object.entries(open.reduce<Record<string, number>>((m, c) => ({ ...m, [c.type]: (m[c.type] ?? 0) + 1 }), {}));
   const m = run.metrics;
   const stopPending = stopSent || run.status === 'STOPPING';
-  const canStop = !!s.caps?.commands.stop && !terminal && !stopPending && s.connection === 'online';
+  const canStop = !!s.caps?.commands.stop && !terminal && !stopPending && s.connection === 'online' && (run.mock || run.runtimeStatus === 'RUNNING');
   const { tone, Icon } = STATUS_UI[run.status] ?? { tone: 'neutral' as Tone, Icon: Hourglass };
 
   const asked = useRef(false);
@@ -421,6 +423,14 @@ export function MonitorScreen() {
     else if (asked.current) (stopRef.current && !stopRef.current.disabled ? stopRef.current : actionsRef.current)?.focus();
     asked.current = confirmStop;
   }, [confirmStop]);
+
+  const control = async (action: 'PAUSE' | 'RESUME') => {
+    setCommandBusy(true);
+    setError(null);
+    try { await live.command(run.run_id, action, newId('cmd')); }
+    catch (problem) { setError(errorText(problem)); }
+    finally { setCommandBusy(false); }
+  };
 
   const stop = async () => {
     setConfirmStop(false);
@@ -447,6 +457,8 @@ export function MonitorScreen() {
             [t.monitor.run.mode, `${label('mode', run.config.mode)}${run.config.planner ? `, ${label('planner', run.config.planner).toLocaleLowerCase(t.common.lang)}` : ''}`],
             [t.monitor.run.phase, val(run.phase && label('phase', run.phase))],
             [t.monitor.run.elapsed, <Elapsed run={run} />],
+            ...(!run.mock && run.runtimeStatus ? [['Stav backendu', run.runtimeStatus] as [string, string]] : []),
+            ...(!run.mock && run.participation ? [['Účast modelu', `${run.participation.status ?? '—'} · ${run.participation.llm_consumed ?? '—'}`] as [string, string]] : []),
           ]}
         />
         <div className="actions" ref={actionsRef} tabIndex={-1} onKeyDown={e => e.key === 'Escape' && setConfirmStop(false)}>
@@ -463,6 +475,10 @@ export function MonitorScreen() {
             </>
           ) : (
             <>
+              {!run.mock && s.caps?.commands.pause && ['RUNNING', 'PAUSED'].includes(run.status) &&
+                <button className="btn" disabled={commandBusy || s.connection !== 'online'} onClick={() => void control(run.status === 'PAUSED' ? 'RESUME' : 'PAUSE')}>
+                  {run.status === 'PAUSED' ? 'Obnovit běh' : 'Pozastavit běh'}
+                </button>}
               <button type="button" className="btn danger" ref={stopRef} disabled={!canStop} aria-describedby="stop-why" onClick={() => setConfirmStop(true)}>
                 <Stop size={16} weight="fill" aria-hidden /> {t.monitor.run.stop}
               </button>

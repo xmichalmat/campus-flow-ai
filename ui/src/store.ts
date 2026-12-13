@@ -133,6 +133,7 @@ export function createAppStore(deps: StoreDeps) {
 
   const subs = new Set<() => void>();
   let unsubscribeStream: (() => void) | null = null;
+  let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let pending: RunEvent[] = [];
   let frameId: number | null = null;
@@ -178,6 +179,8 @@ export function createAppStore(deps: StoreDeps) {
   }
 
   function teardownStream() {
+    if (refreshTimer != null) clearTimeout(refreshTimer);
+    refreshTimer = null;
     clearReconnectTimer();
     clearPendingFrame();
     unsubscribeStream?.();
@@ -338,6 +341,29 @@ export function createAppStore(deps: StoreDeps) {
     // No live stream subscription needed for an already terminal run.
     if (TERMINAL.includes(run.status)) {
       return;
+    }
+
+    if (!run.mock) {
+      // The event stream carries activity. Only the authoritative snapshot carries the committed board.
+      const refresh = async () => {
+        try {
+          const next = await loadSnapshotAndConsistentHistory(runId);
+          if (myGen !== connectGen) return;
+          if (!next.gapUnrecoverable && next.run.cursor >= (state.run?.cursor ?? 0)) {
+            set({ run: next.run, events: next.events }, false);
+            if (TERMINAL.includes(next.run.status)) {
+              teardownStream();
+              const runs = await api.listRuns();
+              if (myGen === connectGen) set({ runs }, false);
+              return;
+            }
+          }
+        } catch {
+          // Streaming remains active while a transient snapshot read fails.
+        }
+        if (myGen === connectGen) refreshTimer = setTimeout(refresh, 1200);
+      };
+      refreshTimer = setTimeout(refresh, 1200);
     }
 
     const unsub = api.subscribe(
@@ -622,6 +648,7 @@ export function createAppStore(deps: StoreDeps) {
     connect,
     manualReconnect,
     importDataset,
+    followImport,
     startRun,
     stopRun,
     leaveRun,
@@ -650,3 +677,5 @@ export const leaveRun = defaultStore.leaveRun;
 export const resetDemoData = defaultStore.resetDemoData;
 export const simulateDisconnect = defaultStore.simulateDisconnect;
 export const dismissWarnings = defaultStore.dismissWarnings;
+
+export const acceptImport = defaultStore.followImport;

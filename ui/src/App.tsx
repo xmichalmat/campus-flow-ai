@@ -1,3 +1,5 @@
+import { explicitMock } from './api';
+import { hasLocalToken, setLocalToken } from './api/http';
 import { ArrowsClockwise, Flask, Moon, Sun, UserFocus, WifiHigh, WifiSlash } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import { Badge, ICON, Notice } from './components/ui';
@@ -45,6 +47,7 @@ function useRoute() {
 export function App() {
   const s = useStore();
   const [page, sub, id] = useRoute();
+  const [tokenError, setTokenError] = useState<string | null>(null);
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadThemeMode());
 
   useEffect(() => {
@@ -85,8 +88,29 @@ export function App() {
           <section className="panel" role="alert">
             <h1>{t.app.bootErrorTitle}</h1>
             <Notice tone="danger">{s.bootError ?? 'Neznámá chyba při spuštění.'}</Notice>
+            {!explicitMock && <div className="field">
+              <label htmlFor="local-token">Místní přístupový soubor</label>
+              <input id="local-token" type="file" accept=".token" onChange={async event => {
+                const input = event.currentTarget;
+                const file = input.files?.[0];
+                input.value = '';
+                if (!file) return;
+                try {
+                  if (file.size > 256) throw new Error('Zvolte soubor z místního adresáře stavu aplikace.');
+                  const value = (await file.text()).trim();
+                  if (!/^[A-Za-z0-9_-]{43,128}$/.test(value)) throw new Error('Soubor neobsahuje platný místní token.');
+                  setLocalToken(value);
+                  setTokenError(null);
+                  void retryInit();
+                } catch (error) {
+                  setTokenError(error instanceof Error ? error.message : 'Soubor nelze otevřít.');
+                }
+              }} />
+              <p className="help">Vyberte soubor <code>decision_maker.token</code> pro plánování, schvalování a řešení konfliktů.</p>
+              {tokenError && <Notice tone="danger">{tokenError}</Notice>}
+            </div>}
             <div className="actions">
-              <button type="button" className="btn primary" onClick={() => void retryInit()}>
+              <button type="button" className="btn primary" disabled={!explicitMock && !hasLocalToken()} onClick={() => void retryInit()}>
                 <ArrowsClockwise size={16} aria-hidden /> {t.app.bootRetry}
               </button>
             </div>

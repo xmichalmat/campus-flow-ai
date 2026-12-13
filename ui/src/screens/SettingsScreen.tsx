@@ -1,3 +1,6 @@
+import { live } from '../api/http';
+import { useEffect } from 'react';
+import { useStore, errorText } from '../store';
 // Settings screen — safe mock provider/model/policy configurator (M07).
 // Strictly presentation/demo only: ZERO real API key inputs, ZERO secret storage, ZERO fetch calls.
 import { CheckCircle, Plus, Pulse, ShieldWarning, Trash } from '@phosphor-icons/react';
@@ -42,6 +45,33 @@ const HEALTH_UI: Record<MockHealthStatus, { label: string; tone: 'neutral' | 'ok
 };
 
 export function SettingsScreen() {
+  const mock = useStore().caps?.mock;
+  return mock ? <MockSettings /> : <RuntimeSettings />;
+}
+
+function RuntimeSettings() {
+  const [result, setResult] = useState<Awaited<ReturnType<typeof live.models>> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [ready, setReady] = useState<boolean | null>(null);
+  const refresh = () => Promise.all([live.models(), live.ready()]).then(([models, status]) => {
+    setResult(models); setReady(status.ready); setError(null);
+  }, problem => setError(errorText(problem)));
+  useEffect(() => { void refresh(); }, []);
+  return <div className="page">
+    <h1>{t.app.nav.settings}</h1>
+    <Panel title="Místní modely" actions={<button className="btn" onClick={() => void refresh()}>Obnovit</button>}>
+      {error && <Notice tone="danger">{error}</Notice>}
+      {result && <>
+        <p>Poskytovatel <strong>{result.provider}</strong> · {ready ? 'Připraven' : 'Čeká na dostupné modely nebo úložiště'}</p>
+        <p>Požadovaná teplota {result.requested_temperature}. Dostupné modely {result.available.join(', ') || '—'}.</p>
+        <ul>{Object.entries(result.assignments).map(([role, model]) => <li key={role}>{role} · {model} {result.available.includes(model) ? '' : '(nedostupný)'}</li>)}</ul>
+        <p className="help">Přiřazení rolí se mění v souboru TOML na tomto počítači a načítá se při startu backendu.</p>
+      </>}
+    </Panel>
+  </div>;
+}
+
+function MockSettings() {
   const [settings, setSettings] = useState<DemoSettings>(() => loadDemoSettings());
   const [healthNote, setHealthNote] = useState<Record<string, string>>({});
   const [savedNotice, setSavedNotice] = useState<string | null>(null);

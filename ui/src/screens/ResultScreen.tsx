@@ -1,3 +1,5 @@
+import { live } from '../api/http';
+import { LivePreference } from '../components/LivePreference';
 // Screen E: result, validation, diff, analytics, feedback, follow-up run, drawers and export (M01, M03, M05, M08, M09).
 import { ArrowRight, CalendarBlank, DownloadSimple, Sparkle } from '@phosphor-icons/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -317,6 +319,17 @@ export function ResultScreen({ initialRunId }: { initialRunId?: Id }) {
   const busyRun = isActive(s.run);
   const clean = v.hard_violations.length === 0 && v.missing_event_ids.length === 0;
   const tone = !validateOnly ? VERDICT_TONE[verdict] : v.hard_violations.length ? 'danger' : !clean ? 'warn' : v.independent_replay === 'PASSED' ? 'ok' : 'info';
+  const downloadZip = async () => {
+    try {
+      const file = await live.export(run.run_id);
+      const url = URL.createObjectURL(file);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'campusflow-result.zip';
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (problem) { setError(errorText(problem)); }
+  };
   const toViolation = (caseId: Id) => document.getElementById(`violation-${caseId}`)?.focus();
 
   return (
@@ -327,7 +340,7 @@ export function ResultScreen({ initialRunId }: { initialRunId?: Id }) {
           <a className="btn" href={`#/timetable/result/${encodeURIComponent(run.run_id)}`}>
             <CalendarBlank size={16} aria-hidden /> {t.result.openInTimetable}
           </a>
-          <button
+          {run.mock && <button
             type="button"
             className="btn"
             onClick={() => {
@@ -336,7 +349,7 @@ export function ResultScreen({ initialRunId }: { initialRunId?: Id }) {
             }}
           >
             <Sparkle size={16} aria-hidden /> {t.result.openAssistant}
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -392,9 +405,15 @@ export function ResultScreen({ initialRunId }: { initialRunId?: Id }) {
               ...(run.config.seed != null ? ([['Seed', <span className="num">{run.config.seed}</span>]] as [string, ReactNode][]) : []),
               [t.result.summary.feedbackPassed, run.config.feedback_ids?.length ? <span className="mono">{run.config.feedback_ids.join(', ')}</span> : t.result.summary.noFeedback],
               [t.result.summary.runStatus, label('runStatus', run.status)],
+              ...(run.participation ? [
+                ['Hybridní účast', val(run.participation.status)],
+                ['Použitá rozhodnutí modelu', val(run.participation.llm_consumed)],
+                ['Modelové kroky kvality', val(run.participation.quality_model_guided_probes)],
+                ['Potvrzené kroky fallbacku', val(run.participation.fallback_commits)],
+              ] as [string, ReactNode][] : []),
               [t.result.summary.solverStatus, validateOnly ? t.result.summary.noSolver : <>{val(run.solver_status && label('solverStatus', run.solver_status))} {t.result.summary.solverStatusNote}</>],
               [t.result.summary.duration, run.finished_at ? <span className="mono">{fmtDuration(Date.parse(run.finished_at) - Date.parse(run.started_at))}</span> : val(null)],
-              [t.result.summary.softMetrics, res.soft_metrics ? res.soft_metrics.map(m => `${m.name}: ${m.value} ${m.unit} (${m.definition})`).join('; ') : val(null)],
+              [t.result.summary.softMetrics, res.soft_metrics ? res.soft_metrics.map(m => `${m.name}: ${m.value}${m.unit ? ` ${m.unit}` : ''}${m.definition ? ` (${m.definition})` : ''}`).join('; ') : val(null)],
               [t.result.summary.backendVersion, <span className="mono">{res.backend_version}</span>],
               [t.result.summary.gitRevision, <span className="mono">{val(res.git_revision)}</span>],
             ]}
@@ -447,17 +466,18 @@ export function ResultScreen({ initialRunId }: { initialRunId?: Id }) {
           reference={run.reference}
           conflicts={marks}
           onCase={toViolation}
-          onFeedback={event => setPreset({ event, n: (preset?.n ?? 0) + 1 })}
-          onProposeMove={evId => setProposalEventId(evId)}
-          onOpenAssistant={evId => {
+          onFeedback={run.mock ? event => setPreset({ event, n: (preset?.n ?? 0) + 1 }) : undefined}
+          onProposeMove={run.mock ? evId => setProposalEventId(evId) : undefined}
+          onOpenAssistant={run.mock ? evId => {
             setAssistantEventId(evId);
             setAssistantOpen(true);
-          }}
+          } : undefined}
           selectedEventId={selectedEventId}
         />
       </Panel>
 
-      <FeedbackPanel key={run.run_id} res={res} ds={ds} list={list} reload={() => void reload()} preset={preset} />
+      {!run.mock && <LivePreference key={run.run_id} runId={run.run_id} />}
+      {run.mock && <><FeedbackPanel key={run.run_id} res={res} ds={ds} list={list} reload={() => void reload()} preset={preset} />
 
       <Panel title={t.result.replan.title}>
         {ready.length === 0 ? (
@@ -501,7 +521,10 @@ export function ResultScreen({ initialRunId }: { initialRunId?: Id }) {
         <p className="help">{t.result.replan.help}</p>
       </Panel>
 
+      </>}
       <Panel title={t.result.export.title}>
+        {res.exportAvailable && <button className="btn primary" onClick={() => void downloadZip()}>Stáhnout výsledek ZIP</button>}
+        {!run.mock && res.qualityReport && <details><summary>Metriky kvality z backendu</summary><pre className="wrap">{JSON.stringify(res.qualityReport, null, 2)}</pre></details>}
         <ul className="rows">
           {res.files.map(f => (
             <li key={f.name} className="file">

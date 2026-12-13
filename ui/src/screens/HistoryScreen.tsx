@@ -165,7 +165,7 @@ export function HistoryScreen({ initialRunId }: { initialRunId?: Id }) {
                 {filteredRuns.map(r => (
                   <tr key={r.run_id}>
                     <td className="mono">{r.run_id}</td>
-                    <td className="small">{new Date(r.started_at).toLocaleString(t.common.locale)}</td>
+                    <td className="small">{r.started_at ? new Date(r.started_at).toLocaleString(t.common.locale) : '—'}</td>
                     <td>{r.dataset_name ? `${r.dataset_name} (rev ${r.dataset_revision})` : <span className="mono">{r.snapshot_id}</span>}</td>
                     <td>
                       {label('mode', r.mode)}

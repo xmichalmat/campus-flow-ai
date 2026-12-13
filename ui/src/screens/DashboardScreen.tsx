@@ -158,7 +158,7 @@ export function DashboardScreen() {
                     {label('mode', r.mode)}
                   </p>
                   <p className="small muted">
-                    {new Date(r.started_at).toLocaleString(t.common.locale)}
+                    {r.started_at ? new Date(r.started_at).toLocaleString(t.common.locale) : '—'}
                     {r.dataset_name ? ` · ${r.dataset_name} (rev ${r.dataset_revision})` : ''}
                     {r.verdict ? ` · ${label('verdict', r.verdict)}` : ''}
                   </p>

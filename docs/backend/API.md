@@ -91,3 +91,16 @@ PYTHONPATH=src:tools:integrations/llm_http_templates .venv/bin/python tools/back
 With the previously authorized MENDELU files and grant available locally, append `--mendelu` for C04 and `--c02` for C02. If the first smoke completed the pause and the second process failed to start, rerun with the same state, port, options and `--continue-restart`. The repository evidence contains both that first bind failure and the successful recovery.
 
 Run the separate, synthetic peer-coalition case with `--verify-semantic` and its own private `--state`. The driver generates a fingerprint-bound host setting and records the model's actual negotiation decisions through the API. A peer can veto, and the final board always passes the same scheduling and consent checks.
+
+## Data preparation jobs
+
+Configure `serve --prep-root PATH --prep-cli PATH` to enable `POST /api/v1/preparation/jobs`.
+The body selects `prepared` (reuse the bundled audited predictions and import the verified
+synthetic dataset) or `live_sample` (extract one bundled illustrative PDF for review).
+Use `GET /api/v1/preparation/jobs/{job_id}` to read status and
+`POST /api/v1/preparation/jobs/{job_id}/cancel` to cancel before canonical import begins.
+The job returns an `import_id` only after a successful import. Job progress is local to this
+server process. Dataset snapshots and completed import reports retain the normal backend storage behavior.
+
+Prepared reuse needs no extraction model call. Live extraction reserves the same local
+inference slot as scheduling and returns extraction diagnostics without publishing a dataset.
