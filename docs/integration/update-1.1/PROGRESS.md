@@ -1,6 +1,6 @@
 # CampusFlow AI Update 1.1 · persistent checkpoint
 
-- UTC checkpoint: 2026-12-13T13:22:23+00:00
+- UTC checkpoint: 2026-12-13T13:23:38+00:00
 - Agent: Codex. No successor transition yet.
 - Workspace: /Users/xmatonoh/campus-flow-ai (original checkout, no linked worktrees).
 - Current branch: update/1.1-user-data-llm, created from main 444ffc8c3fd37565fb240d353631f29b478ba50c (origin/main 4b9bf84b66f2363ca73e83b4d81f370df5c3debc). The workspace had no staged or unstaged tracked changes. Only TASK.md was user-untracked. Existing ignored assets: .local/app, two Python environments, build/egg metadata, ui/node_modules, ui/dist, and .DS_Store entries. Preserve all. Source refs: engine a9510f6c3a90fb196172f57d0642b0179f8416f2, ui 564764a89a8cf6dc383206edf90cc55273e93e40, format-prepper 0406939566542f05e058850f1a20c9f1b420c6b8, integration/full-application 444ffc8c3fd37565fb240d353631f29b478ba50c.
@@ -70,3 +70,7 @@
 - Request controlled shutdown now via touch .local/update-1.1-verification/live/stop; wait for final-startup.log to show both ports closed. Test final engine again after focused cancel/resume/bounded retry test and absolute prep path hardening, with log and exit under final/. No repeated live corpus execution. Need report, delivery archive and final Git verification/promotion. Cloud active inference remains unavailable because application policy cannot establish zero price from model strings or saved keys; report honestly.
 
 - M5/M6 local acceptance verified. Final engine rerun exit 0: 106 passed, 8 skipped, 1 inherited warning. Parser 46 and UI 31 passed, production build exit 0. Cancellation test preserved completed first doc and bounded retry for interrupted second. Root-managed browser exit 0, two expected auth 401s, no unexpected errors; both task-owned ports closed. No task-owned server/job remains. Existing listener on port 5173 was left alone. All raw private test files still isolated in live/state pending evidence sanitization. No private extraction. Remaining: M7 Czech report, archive and local promotion if baseline unchanged; U07/U08 are partial for external inference and must stay documented.
+
+## M7 pre-promotion checkpoint
+- Implementation checkpoint 677dc2ed92351c9cada2f314447facb6379a6b5f. REPORT.md, TEST-RESULTS.md and QUICKSTART.md cover actual closing evidence and limits. U01–U06, U09–U12 PASS subject to evidence packaging and final Git checks; U07/U08 PARTIAL. Classification READY_WITH_LIMITATIONS. No task-owned processes (verified closed ports), no other worktree. Current main still baseline 444ffc8c3fd37565fb240d353631f29b478ba50c at this checkpoint.
+- Next: commit only REPORT.md and this checkpoint, preflight sanitize allowed evidence, check clean Git plus source refs and ancestry, advance main by compare-and-swap from baseline, then record final promotion and artifact state. Never include live/state, private PDFs or archive, provider keys, tokens, downloaded result ZIP or raw extracted facts in delivery. Do not remove operator state or preview.

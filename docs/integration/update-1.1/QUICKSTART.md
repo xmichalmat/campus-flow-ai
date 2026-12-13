@@ -10,9 +10,9 @@ adresa je `http://127.0.0.1:5173`. Vyberte vytištěný místní přístupový s
 `decision_maker.token`. Obsah souboru zůstává v paměti karty.
 
 Start hlásí stav API, plánování a extrakce zvlášť. Nastavení je dostupné, i
-když není žádný model připravený. Pro místní plánování a extrakci mít
-v Ollama požadované modely `qwen3.5:4b` a `qwen3.5:9b` pomůže vyhnout se
-blokaci. Aplikace sama modely nestahuje. Připravené demo model pro extrakci
+když není žádný model připravený. Pro místní plánování a extrakci musí být v Ollama dostupné
+modely přiřazené těmto rolím. Ve výchozím nastavení jde o `qwen3.5:4b`
+a `qwen3.5:9b`. Aplikace sama modely nestahuje. Připravené demo model pro extrakci
 nepotřebuje. Ctrl+C ukončí služby spuštěné tímto startem. Obsazený port
 oznamuje jako chybu a jiný proces ponechá běžet.
 
@@ -26,7 +26,7 @@ port upravte přesný loopback origin v kopii ukázkového TOML předané přes
 
 1. V **Datasety** vyberte **Vytvořit vlastní dataset** a nahrajte ZIP
    s PDF, případně ve vnořených složkách. Limit je 16 MiB komprimovaných
-   dat, 256 PDF a 25 MiB na dokument. Aplikace ukáže šifry SHA-256, duplikáty,
+   dat, 256 PDF a 25 MiB na dokument. Aplikace ukáže kontrolní součty SHA-256, duplikáty,
    počet souborů a neplatné položky. Hotový kanonický ZIP patří do
    **Import hotového datasetu**.
 2. V Nastavení zkontrolujte roli **Extrakce PDF**. Zpět v Datasetu spusťte
@@ -82,7 +82,7 @@ Přístupové údaje ukládá pouze místní backend do oddělených souborů s 
 nepřebírá nové nastavení automaticky.
 
 Místní režim je výchozí. Vzdálený test profilu vyžaduje uložené povolení,
-otevřený místní režim a výslovné tlačítko testu. Test ověřuje metadata
+vypnutý režim pouze místního zpracování a výslovné tlačítko testu. Test ověřuje metadata
 a neposílá sylaby ani požadavek na generování. Vzdálená inference je blokována
 bez doloženého nulového tarifu a povolení pro konkrétní použití. Při blokaci
 zvolte místní roli nebo ponechte plánování nepřipravené; volba nezmění
