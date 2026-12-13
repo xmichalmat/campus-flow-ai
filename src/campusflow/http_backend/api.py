@@ -23,6 +23,7 @@ from campusflow.phase6_8.service import VERSION, NOTICE
 
 from .bulk import Bulk, BulkBuild, BulkControl, BulkReview, BulkTableRemove
 from .bulk_archive import MAX_DOCUMENTS, MAX_TABLE_FILE, TABLES, TABLE_SET, BulkArchiveError
+from .editor import DatasetEditor, DraftMutateRequest, DraftSaveRequest
 from .contracts import (
     Approve, Capabilities, Case, CaseWorkRequest, Command, DatasetDetail, DatasetSummary, Decision, Error, EventPage, Fingerprint,
     Health, Id, ImportResult, Job, ModelSettings, Preview, Readiness, RequestId, ResultView, RunCreate, RunView, Schedule,
@@ -90,7 +91,8 @@ class LocalBoundary:
         path=scope["path"]
         bulk_upload=path=="/api/v1/preparation/bulk" or (path.startswith("/api/v1/preparation/bulk/") and path.endswith("/tables"))
         upload=bulk_upload or path=="/api/v1/datasets/import"
-        limit=MAX_UPLOAD+64*1024 if upload else BODY_JSON_MAX
+        editor_body=path.startswith("/api/v1/datasets/drafts/")
+        limit=MAX_UPLOAD+64*1024 if upload else (256*1024 if editor_body else BODY_JSON_MAX)
         declared=headers.get(b"content-length")
         if declared is not None and (len(declared)>10 or not declared.isdigit() or int(declared)>limit):
             return await reply(413,"BODY_TOO_LARGE")
@@ -157,6 +159,7 @@ def create_app(state, *, port=8000, origins=("http://127.0.0.1:5173","http://loc
     async def lifespan(app):
         app.state.manager=Manager(state,model_assignments=assignments,private_grants=private_grants,
                                   inventory=inventory,router=router,peer_preferences=peer_preferences)
+        app.state.editor=DatasetEditor(app.state.manager)
         app.state.streams=asyncio.Semaphore(STREAM_COUNT)
         app.state.preparation=Preparation(state,*preparation,app.state.manager) if preparation else None
         app.state.bulk=Bulk(app.state.preparation) if app.state.preparation else None
@@ -290,6 +293,51 @@ def create_app(state, *, port=8000, origins=("http://127.0.0.1:5173","http://loc
     def datasets(req: Request):
         m=manager(req)
         return [m.dataset(m.problem(k)) for k in sorted(m.facade.datasets)]
+
+    @protected.get("/datasets/drafts")
+    def list_dataset_drafts(req: Request):
+        principal = actor(req, "decision_maker")
+        return req.app.state.editor.list_drafts(principal.actor)
+
+    @protected.get("/datasets/drafts/{draft_id}")
+    def get_dataset_draft(req: Request, draft_id: Id):
+        principal = actor(req, "decision_maker")
+        return req.app.state.editor.get_draft(principal.actor, draft_id)
+
+    @protected.post("/datasets/drafts/{draft_id}/mutate")
+    def mutate_dataset_draft(req: Request, draft_id: Id, body: DraftMutateRequest):
+        principal = actor(req, "decision_maker")
+        return req.app.state.editor.mutate(principal.actor, draft_id, body)
+
+    @protected.post("/datasets/drafts/{draft_id}/save")
+    def save_dataset_draft(req: Request, draft_id: Id, body: DraftSaveRequest):
+        principal = actor(req, "decision_maker")
+        return req.app.state.editor.save_revision(principal.actor, draft_id, body)
+
+    @protected.post("/datasets/drafts/{draft_id}/discard", status_code=204)
+    def discard_dataset_draft(req: Request, draft_id: Id):
+        principal = actor(req, "decision_maker")
+        req.app.state.editor.discard_draft(principal.actor, draft_id)
+        return Response(status_code=204)
+
+    @protected.post("/datasets/{snapshot_id}/drafts", status_code=201)
+    def create_dataset_draft(req: Request, snapshot_id: Fingerprint):
+        principal = actor(req, "decision_maker")
+        return req.app.state.editor.create_draft(principal.actor, snapshot_id)
+
+    @protected.get("/datasets/{snapshot_id}/export")
+    def export_dataset_snapshot(req: Request, snapshot_id: Fingerprint):
+        actor(req, *writers)
+        payload, digest = req.app.state.editor.export_snapshot_zip(snapshot_id)
+        return Response(payload, media_type="application/zip", headers={
+            "Content-Disposition": f"attachment; filename=campusflow_dataset_{snapshot_id[:12]}.zip",
+            "X-Content-SHA256": digest,
+        })
+
+    @protected.get("/datasets/{snapshot_id}/competencies")
+    def export_dataset_competencies(req: Request, snapshot_id: Fingerprint):
+        actor(req, "decision_maker")
+        return req.app.state.editor.export_competencies(snapshot_id)
 
     @protected.get("/datasets/{snapshot_id}",response_model=DatasetDetail)
     def dataset(req: Request,snapshot_id: Fingerprint):

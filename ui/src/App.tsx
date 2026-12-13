@@ -6,6 +6,7 @@ import { t } from './i18n';
 import { CaseScreen } from './screens/CaseScreen';
 import { ConfigScreen } from './screens/ConfigScreen';
 import { DashboardScreen } from './screens/DashboardScreen';
+import { DatasetEditorScreen } from './screens/DatasetEditorScreen';
 import { HistoryScreen } from './screens/HistoryScreen';
 import { ImportScreen } from './screens/ImportScreen';
 import { MonitorScreen } from './screens/MonitorScreen';
@@ -140,7 +141,7 @@ export function App() {
       case 'dashboard':
         return <DashboardScreen />;
       case 'datasets':
-        return <ImportScreen />;
+        return sub === 'edit' && id ? <DatasetEditorScreen key={id} snapshotId={id} /> : <ImportScreen />;
       case 'timetable':
         return <TimetableScreen initialSource={sub} initialRunId={id} />;
       case 'result':

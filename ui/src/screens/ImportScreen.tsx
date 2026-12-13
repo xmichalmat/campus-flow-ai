@@ -461,6 +461,9 @@ export function ImportScreen() {
             title={tx.activeTitle}
             actions={
               <div className="actions">
+                {!s.caps?.mock && (
+                  <a className="btn" href={`#/datasets/edit/${encodeURIComponent(ds.snapshot_id)}`}>Upravit dataset</a>
+                )}
                 <a className="btn" href="#/settings">Nastavení modelů</a>
                 <a className="btn primary" href="#/planning">{tx.continueToPlanning} <ArrowRight size={16} aria-hidden /></a>
               </div>

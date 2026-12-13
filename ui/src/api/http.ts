@@ -326,6 +326,136 @@ export const bulk = {
   remove: (job: string) => request(`${bulkPath(job)}/delete`, post({})),
 };
 
+export interface EditorSlot { day: number; period: number }
+export interface EditorTeacher {
+  teacher_id: string;
+  assigned_course_ids: string[];
+  competent_course_ids: string[];
+  unavailable_slots: EditorSlot[];
+  preferred_periods: number[];
+}
+export interface EditorRoom {
+  room_id: string;
+  building_id: string;
+  room_type: 'BASIC' | 'COMPUTER' | 'CHEMISTRY' | 'ELECTRO';
+  capacity: number;
+  equipment: {
+    pc_count: number;
+    chemistry_count: number;
+    electro_count: number;
+    isolated_circuit: boolean;
+    board: 'NONE' | 'WHITEBOARD' | 'SMART';
+  };
+  unavailable_slots: EditorSlot[];
+}
+export interface EditorCourse {
+  course_id: string;
+  name: string;
+  owner_agent_id: string;
+  teacher_id: string;
+  room_type: 'BASIC' | 'COMPUTER' | 'CHEMISTRY' | 'ELECTRO';
+  blocks_per_section: number;
+  distinct_days: boolean;
+  parent_course_id: string | null;
+  activity_type: string | null;
+  section_ids: string[];
+  event_count: number;
+  has_locked_events: boolean;
+}
+export interface EditorSection {
+  section_id: string;
+  course_id: string;
+  group_ids: string[];
+  allowed_room_ids: string[];
+  enrolled: number;
+  event_count: number;
+  locked_room_ids: string[];
+}
+export interface EditorGroup {
+  group_id: string;
+  name: string;
+  student_count: number;
+  common_unavailable_slots: EditorSlot[];
+}
+export interface EditorStudent {
+  student_id: string;
+  group_id: string;
+  enrolled_section_ids: string[];
+  unavailable_slots: EditorSlot[];
+}
+export interface EditorDraft {
+  draft_id: string;
+  base_fingerprint: string;
+  base_revision: number;
+  draft_revision: number;
+  status: string;
+  manifest: {
+    format_version: string;
+    dataset_id: string;
+    revision: number;
+    name: string;
+    academic_period: string;
+    data_kind: string;
+  };
+  calendar: { days: number[]; periods: { period: number; start_minute: number; end_minute: number }[] };
+  counts: Record<string, number>;
+  buildings: { building_id: string; dominant_type: string; travel_minutes: Record<string, number> }[];
+  rooms: EditorRoom[];
+  teachers: EditorTeacher[];
+  courses: EditorCourse[];
+  sections: EditorSection[];
+  groups: EditorGroup[];
+  students_sample: EditorStudent[];
+  students_total: number;
+  agents: { agent_id: string; group_id: string; home_building_id: string; theme: string }[];
+  change_log: string[];
+  published_fingerprint: string | null;
+  published_import_id: string | null;
+  read_only_notes: string[];
+}
+export interface EditorDraftSummary {
+  draft_id: string;
+  base_fingerprint: string;
+  dataset_id: string;
+  name: string;
+  base_revision: number;
+  target_revision: number;
+  data_kind: string;
+  draft_revision: number;
+  status: string;
+  updated_at: number;
+  published_fingerprint: string | null;
+  published_import_id: string | null;
+  changes_count: number;
+}
+export interface EditorSaveResult {
+  draft_id: string;
+  import_id: string;
+  fingerprint: string;
+  base_fingerprint: string;
+  dataset_id: string;
+  name: string;
+  revision: number;
+  data_kind: string;
+  local_simulation_allowed: boolean;
+  authorization_required: boolean;
+  changes_count: number;
+  changes: string[];
+}
+
+export const datasetEditor = {
+  listDrafts: () => json<EditorDraftSummary[]>('/datasets/drafts'),
+  createDraft: (snapshotId: string) => json<EditorDraft>(`/datasets/${id(snapshotId)}/drafts`, { method: 'POST' }),
+  getDraft: (draftId: string) => json<EditorDraft>(`/datasets/drafts/${id(draftId)}`),
+  mutate: (draftId: string, expected_draft_revision: number, operations: object[], request_id = crypto.randomUUID()) =>
+    json<EditorDraft>(`/datasets/drafts/${id(draftId)}/mutate`, post({ request_id, expected_draft_revision, operations })),
+  save: (draftId: string, body: { expected_draft_revision: number; name?: string; academic_period?: string; revision?: number; request_id?: string }) =>
+    json<EditorSaveResult>(`/datasets/drafts/${id(draftId)}/save`, post({ request_id: body.request_id ?? crypto.randomUUID(), ...body })),
+  discard: (draftId: string) => request(`/datasets/drafts/${id(draftId)}/discard`, { method: 'POST' }),
+  exportZip: async (snapshotId: string) => (await request(`/datasets/${id(snapshotId)}/export`)).blob(),
+  exportCompetencies: (snapshotId: string) => json<Record<string, unknown>>(`/datasets/${id(snapshotId)}/competencies`),
+};
+
 export const live = {
   models: () => json<ModelSettings>('/settings/models'),
   providerConfig: () => json<ProviderConfig>('/settings/config'),
@@ -396,6 +526,18 @@ const requestReasons: Record<string, string> = {
   SIMULATION_ATTESTATION_REQUIRED: 'Potvrďte, že máte oprávnění k lokální výzkumné simulaci.',
   SIMULATION_ALREADY_AUTHORIZED: 'Pro tento otisk už platí místní oprávnění. Obnovte stav importu.',
   SIMULATION_RECEIPT_MISMATCH: 'Toto oprávnění se změnilo. Obnovte stav importu.',
+  TEACHER_HAS_ASSIGNED_COURSES: 'Vyučující má stále přiřazené předměty. Nejdříve je přeřaďte jinému způsobilému vyučujícímu.',
+  TEACHER_COMPETENCY_REQUIRED: 'Zvolený vyučující nemá pro tento předmět zapsanou kompetenci. Nejprve mu přidejte kompetenci nebo povolte její zápis.',
+  DUPLICATE_TEACHER_ID: 'Vyučující s tímto identifikátorem už existuje.',
+  INVALID_TEACHER_ID: 'Identifikátor vyučujícího může obsahovat pouze písmena, číslice a znaky . _ : - (bez mezer).',
+  LAST_TEACHER_REQUIRED: 'V datasetu musí zůstat alespoň jeden vyučující.',
+  STALE_DRAFT_REVISION: 'Koncept datasetu byl mezitím změněn. Obnovte editor.',
+  LOCKED_EVENT_PROTECTED: 'Tato změna zasahuje do zamčené rezervace výchozího rozvrhu a nelze ji provést.',
+  INCOMPATIBLE_ROOM_TYPE: 'Vybraná učebna má jiný typ než vyžaduje předmět.',
+  ALLOWED_ROOMS_REQUIRED: 'Sekce musí mít alespoň jednu povolenou učebnu.',
+  REVISION_MUST_INCREMENT: 'Číslo nové revize musí být vyšší než původní revize.',
+  NO_EFFECTIVE_CHANGES: 'Koncept neobsahuje žádné účinné změny oproti původní revizi.',
+  CANONICAL_VALIDATION_FAILED: 'Nová revize neprošla kanonickou validací datasetu.',
 };
 const importReasons: Record<string, string> = {
   ...requestReasons,

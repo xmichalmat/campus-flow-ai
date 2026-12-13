@@ -27,8 +27,8 @@ All three reference archives under `/Users/xmatonoh/campus-flow-ai/docs/integrat
 |---|---|---|
 | M0 — Baseline, archive verification, live bug reproduction | DONE | Branch `update/1.5-dataset-editor` created from `b37a1c6`, all 3 archives verified, live Chrome + HTTP reproduction captured against unmodified `b37a1c6` |
 | M1 — WP1: Repair supplementary table uploads & combined PDF workflow | DONE | Fixed ZIP (flat + single enclosing folder) and individual CSV/JSON uploads, atomic merge/replace preserving previously valid tables on error, per-file row/column validation, immediate preview before build, own-table `campusflow_supplementary.zip` + hybrid preservation, 3-mode Czech UI (`Vlastní rozvrhové tabulky` / `Vytvořit automaticky` / `Doplnit chybějící tabulky`). 7/7 WP1 tests + Vite build passed. |
-| M2 — WP2: Local dataset editor with immutable revisions & teacher competencies | IN PROGRESS | Implementing server-side persistent drafts, teacher competency sidecar, immutable revision publishing, and Czech `"Upravit dataset"` UI |
-| M3 — WP3: Truthful constraint statistics in final result & export | PENDING | |
+| M2 — WP2: Local dataset editor with immutable revisions & teacher competencies | DONE | Implemented `editor.py` (`decision_maker`-only persistent drafts, `expected_draft_revision`, `request_id` idempotency, atomic batch rollback, revision-bound teacher competency sidecar outside v1 JSON, safe teacher removal with explicit reassignment, H11 lock protection, canonical `importer.validate`/`load` publishing to new immutable snapshot & separate hybrid authorization) + Czech `DatasetEditorScreen.tsx` & `"Upravit dataset"` route. WP2 tests + Vite build passed. |
+| M3 — WP3: Truthful constraint statistics in final result & export | IN PROGRESS | Implementing backend H01–H11 + soft preference + original/retained completeness statistics, `constraint-statistics.json` export, and Result UI summary/drill-down |
 | M4 — Automated & live end-to-end verification | PENDING | |
 | M5 — Real Chrome browser walkthrough, screenshots, reports & evidence archives | PENDING | |
 
