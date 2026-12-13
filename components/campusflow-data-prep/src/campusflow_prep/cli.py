@@ -348,6 +348,24 @@ def _cmd_live_demo(args: argparse.Namespace) -> int:
     return 0 if result["documents_failed"] == 0 else 1
 
 
+def _cmd_bulk_review(args: argparse.Namespace) -> int:
+    from campusflow_prep.bulk import document_review
+    try:
+        result = document_review(Path(args.runs_dir), args.run_id, Path(args.review_file))
+    except (KeyError, ValueError, IndexError, FileNotFoundError):
+        _print_json({"status": "REJECTED", "code": "INVALID_OR_STALE_CORRECTION"})
+        return 1
+    _print_json(result)
+    return 0
+
+
+def _cmd_bulk_build(args: argparse.Namespace) -> int:
+    from campusflow_prep.bulk import build_package
+    result = build_package(Path(args.runs_dir), Path(args.records), Path(args.tables), Path(args.output))
+    _print_json(result)
+    return 0 if result["status"] == "ACCEPTED" else 1
+
+
 def _cmd_check_feasibility(args: argparse.Namespace) -> int:
     result = check_feasibility(
         Path(args.target),
@@ -515,6 +533,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_live.add_argument("--temperature", type=float, help="Override runtime temperature.")
     p_live.add_argument("--run-id", help="Explicit unique run ID.")
     p_live.set_defaults(func=_cmd_live_demo)
+
+    p_bulk_review = sub.add_parser("bulk-review", help="Review one audited document from an isolated bulk job.")
+    p_bulk_review.add_argument("--run-id", required=True)
+    p_bulk_review.add_argument("--review-file", required=True)
+    p_bulk_review.set_defaults(func=_cmd_bulk_review)
+
+    p_bulk_build = sub.add_parser("bulk-build", help="Build and validate a dataset from selected bulk-job runs.")
+    p_bulk_build.add_argument("--records", required=True)
+    p_bulk_build.add_argument("--tables", required=True)
+    p_bulk_build.add_argument("--output", required=True)
+    p_bulk_build.set_defaults(func=_cmd_bulk_build)
 
     # check-feasibility (independent H01-H11 verifier)
     p_feas = sub.add_parser(

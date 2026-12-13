@@ -1,3 +1,4 @@
+import { BulkPanel } from '../components/BulkPanel';
 import { PreparationPanel } from '../components/PreparationPanel';
 // Screen A: dataset import, validation gates, read-only entity browser and existing schedule preview (M01, M04).
 import { ArrowRight, CheckCircle, CircleDashed, CircleNotch, DownloadSimple, FolderOpen, MinusCircle, UploadSimple, XCircle } from '@phosphor-icons/react';
@@ -322,8 +323,9 @@ export function ImportScreen() {
   return (
     <div className="page">
       <h1>{tx.title}</h1>
+      <BulkPanel disabled={busy} />
       {!s.caps?.mock && <PreparationPanel disabled={busy} />}
-      <Panel title={tx.importTitle}>
+      <Panel title="Import hotového datasetu">
         <div className={`dropzone ${over ? 'over' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
           <p>{tx.dropHintBefore}<span className="mono">campusflowai/1.0</span>{tx.dropHintAfter}</p>
           <div className="actions">

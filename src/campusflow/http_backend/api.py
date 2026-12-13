@@ -11,7 +11,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, FastAPI, Query, Request, Response, Security
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from starlette.middleware.cors import CORSMiddleware
 from starlette.datastructures import UploadFile
@@ -20,9 +20,11 @@ from campusflow.phase6_4.service import Principal
 from campusflow.phase6_8.engine import POLICY
 from campusflow.phase6_8.service import VERSION, NOTICE
 
+from .bulk import Bulk, BulkControl, BulkReview
+from .bulk_archive import BulkArchiveError
 from .contracts import (
     Approve, Capabilities, Case, Command, DatasetDetail, DatasetSummary, Decision, Error, EventPage, Fingerprint,
-    Health, Id, ImportResult, Job, ModelSettings, Preview, Readiness, ResultView, RunCreate, RunView, Schedule,
+    Health, Id, ImportResult, Job, ModelSettings, Preview, Readiness, RequestId, ResultView, RunCreate, RunView, Schedule,
     RunPreflight, RunPreflightResult,
 )
 from .preparation import Preparation, PreparationJob, PreparationRequest
@@ -84,16 +86,33 @@ class LocalBoundary:
             scope["campusflow_principal"]=principal
         if verb!="POST":
             return await self.app(scope,receive,private_send)
-        limit=MAX_UPLOAD+64*1024 if scope["path"]=="/api/v1/datasets/import" else BODY_JSON_MAX
+        path=scope["path"]
+        bulk_upload=path=="/api/v1/preparation/bulk" or (path.startswith("/api/v1/preparation/bulk/") and path.endswith("/tables"))
+        upload=bulk_upload or path=="/api/v1/datasets/import"
+        limit=MAX_UPLOAD+64*1024 if upload else BODY_JSON_MAX
         declared=headers.get(b"content-length")
         if declared is not None and (len(declared)>10 or not declared.isdigit() or int(declared)>limit):
             return await reply(413,"BODY_TOO_LARGE")
-        upload=scope["path"]=="/api/v1/datasets/import"
         if upload:
             if self.uploads>=2:
                 return await reply(429,"IMPORT_CONCURRENCY_LIMIT")
             self.uploads+=1
         try:
+            if bulk_upload:
+                left=limit
+                deadline=monotonic()+30
+                async def bounded_upload():
+                    nonlocal left
+                    try:
+                        async with asyncio.timeout(max(0,deadline-monotonic())):
+                            message=await receive()
+                    except TimeoutError:
+                        raise APIError(408,"UPLOAD_TIMEOUT") from None
+                    left-=len(message.get("body",b""))
+                    if left<0:
+                        raise APIError(413,"BODY_TOO_LARGE")
+                    return message
+                return await self.app(scope,bounded_upload,private_send)
             return await self.buffered(scope,receive,private_send,reply,limit)
         finally:
             if upload:
@@ -139,9 +158,12 @@ def create_app(state, *, port=8000, origins=("http://127.0.0.1:5173","http://loc
                                   inventory=inventory,router=router,peer_preferences=peer_preferences)
         app.state.streams=asyncio.Semaphore(STREAM_COUNT)
         app.state.preparation=Preparation(state,*preparation,app.state.manager) if preparation else None
+        app.state.bulk=Bulk(app.state.preparation) if app.state.preparation else None
         try:
             yield
         finally:
+            if app.state.bulk:
+                await app.state.bulk.close()
             if app.state.preparation:
                 await app.state.preparation.close()
             await asyncio.to_thread(app.state.manager.close)
@@ -424,6 +446,127 @@ def create_app(state, *, port=8000, origins=("http://127.0.0.1:5173","http://loc
         job=await get_preparation(req,job_id)
         await preparation_service(req).cancel(job)
         return job
+
+    def bulk_service(req):
+        identity=actor(req,*writers)
+        service=req.app.state.bulk
+        if service is None:
+            raise APIError(503,"PREPARATION_CLI_UNAVAILABLE")
+        return service,identity.actor
+
+    async def receive_zip(req, callback):
+        from starlette.exceptions import HTTPException
+        if not req.headers.get("content-type","").lower().startswith("multipart/form-data;"):
+            raise APIError(422,"ZIP_MULTIPART_REQUIRED")
+        try:
+            async with req.form(max_files=1,max_fields=0,max_part_size=MAX_UPLOAD) as form:
+                files=form.getlist("file")
+                if len(files)!=1 or not isinstance(files[0],UploadFile):
+                    raise APIError(422,"ZIP_MULTIPART_REQUIRED")
+                with tempfile.NamedTemporaryFile(dir=manager(req).state,suffix=".zip") as archive:
+                    count=0
+                    while chunk:=await files[0].read(64*1024):
+                        count+=len(chunk)
+                        if count>MAX_UPLOAD:
+                            raise APIError(413,"DATASET_TOO_LARGE")
+                        archive.write(chunk)
+                    archive.flush()
+                    return callback(Path(archive.name))
+        except HTTPException:
+            raise APIError(422,"MALFORMED_MULTIPART") from None
+        except BulkArchiveError as error:
+            raise APIError(422,str(error)) from None
+
+    @protected.post("/preparation/bulk",status_code=201)
+    async def bulk_upload(req: Request, request_id: RequestId):
+        service,owner=bulk_service(req)
+        return await receive_zip(req,lambda file:service.create(owner,request_id,file).public())
+
+    @protected.get("/preparation/bulk")
+    def bulk_list(req: Request):
+        service,owner=bulk_service(req)
+        return service.list(owner)
+
+    @protected.get("/preparation/bulk/templates")
+    def bulk_templates(req: Request):
+        from io import BytesIO
+        from zipfile import ZIP_DEFLATED, ZipFile
+        from .bulk_archive import TABLES
+        service,_=bulk_service(req)
+        examples=service.preparation.root/"data/demo/input"
+        memory=BytesIO()
+        with ZipFile(memory,"w",compression=ZIP_DEFLATED) as archive:
+            for name in TABLES:
+                if name.endswith(".csv"):
+                    header=(examples/name).read_text().splitlines()[0]
+                    archive.writestr(name,header+"\n")
+                elif name=="dataset_meta.json":
+                    archive.writestr(name,json.dumps({"dataset_id":"","name":"","academic_period":"",
+                                     "revision":1,"data_kind":"real","provenance_notes":[]},indent=2))
+                else:
+                    archive.writestr(name,json.dumps({"days":[],"periods":[]},indent=2))
+        return Response(memory.getvalue(),media_type="application/zip",
+                        headers={"Content-Disposition":"attachment; filename=campusflow-table-templates.zip"})
+
+    @protected.get("/preparation/bulk/{job_id}")
+    def bulk_status(req: Request, job_id: Id):
+        service,owner=bulk_service(req)
+        return service.get(owner,job_id).public()
+
+    @protected.post("/preparation/bulk/{job_id}/control")
+    async def bulk_control(req: Request, job_id: Id, body: BulkControl):
+        service,owner=bulk_service(req)
+        job=service.get(owner,job_id)
+        await service.control(job,body.action)
+        return job.public()
+
+    @protected.post("/preparation/bulk/{job_id}/tables")
+    async def bulk_tables(req: Request, job_id: Id):
+        service,owner=bulk_service(req)
+        def store(file):
+            job=service.get(owner,job_id)
+            service.store_tables(job,file)
+            return job.public()
+        return await receive_zip(req,store)
+
+    @protected.get("/preparation/bulk/{job_id}/documents/{number}")
+    def bulk_document(req: Request, job_id: Id, number: int):
+        service,owner=bulk_service(req)
+        return service.review_data(service.get(owner,job_id),number)
+
+    @protected.post("/preparation/bulk/{job_id}/review")
+    async def bulk_review(req: Request, job_id: Id, body: BulkReview):
+        service,owner=bulk_service(req)
+        job=service.get(owner,job_id)
+        await service.review(job,body)
+        return job.public()
+
+    @protected.post("/preparation/bulk/{job_id}/build")
+    async def bulk_build(req: Request, job_id: Id):
+        service,owner=bulk_service(req)
+        job=service.get(owner,job_id)
+        await service.build(job)
+        return job.public()
+
+    @protected.get("/preparation/bulk/{job_id}/dataset")
+    def bulk_dataset(req: Request, job_id: Id):
+        service,owner=bulk_service(req)
+        job=service.get(owner,job_id)
+        return FileResponse(service.artifact(job),media_type="application/zip",filename="campusflow_dataset_v1.zip",
+                            headers={"X-Content-SHA256":job.archive_hash})
+
+    @protected.post("/preparation/bulk/{job_id}/use")
+    def bulk_use(req: Request, job_id: Id):
+        service,owner=bulk_service(req)
+        job=service.get(owner,job_id)
+        service.artifact(job)
+        return {"import_id":job.import_id,"fingerprint":job.fingerprint}
+
+    @protected.post("/preparation/bulk/{job_id}/delete",status_code=204)
+    def bulk_delete(req: Request, job_id: Id):
+        service,owner=bulk_service(req)
+        service.delete(service.get(owner,job_id))
+        return Response(status_code=204)
 
     app.include_router(protected)
     return app

@@ -98,7 +98,7 @@ class Preparation:
                 pass
             await process.wait()
 
-    async def invoke(self, job_dir, arguments, timeout):
+    async def invoke(self, job_dir, arguments, timeout, *, allow_rejected=False):
         environment = {
             "PATH": os.defpath,
             "HOME": str(job_dir),
@@ -129,7 +129,7 @@ class Preparation:
                     if len(parts) > OUTPUT_LIMIT:
                         raise PreparationError("PREPARATION_OUTPUT_TOO_LARGE")
                 code = await process.wait()
-            if code:
+            if code and not (code == 1 and allow_rejected):
                 raise PreparationError({1: "PREPARATION_REJECTED", 2: "PREPARATION_USAGE_OR_SECURITY_ERROR"}.get(
                     code, "PREPARATION_PROCESS_FAILED"))
             data = json.loads(parts)

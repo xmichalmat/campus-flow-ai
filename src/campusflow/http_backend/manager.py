@@ -24,6 +24,7 @@ from campusflow.phase6_6.transport import CampaignLedger, ModelSpec, Phase66Rout
 from campusflow.phase6_8.engine import POLICY, Config
 from campusflow.phase6_8.service import HybridBackend, NOTICE
 
+from .bulk_archive import pdf_only_zip
 from .settings import ROLES as MODEL_ROLES, Settings
 from .storage import Journal, fsync_directory, private_directory, private_read
 
@@ -175,6 +176,9 @@ class Manager:
                         fsync_directory(self.directory)
                 self.register(snapshot)
             data = report.as_dict()
+            if snapshot is None and pdf_only_zip(path):
+                data["issues"]=[{"gate":"G0","code":"SYLLABUS_ZIP_REQUIRES_PREPARATION",
+                                 "file":None,"pointer":"","entity_id":None}]
             for issue in data["issues"]:
                 # Preserve constraint reasons without disclosing supplied participant IDs.
                 issue["entity_id"] = None

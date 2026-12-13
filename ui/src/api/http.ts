@@ -30,6 +30,25 @@ export interface ProviderCheck {
   metadata_checked: boolean; inference_verified: boolean;
 }
 
+export interface BulkDocument {
+  number: number; name: string; sha256: string; state: string; bytes: number;
+  attempts: number; duplicate_of: number | null; problem: string | null;
+}
+export interface BulkJob {
+  job_id: string; state: string; created_at: number; elapsed_seconds: number;
+  documents: BulkDocument[];
+  counts: Record<'discovered' | 'processed' | 'accepted' | 'review' | 'failed' | 'duplicates', number>;
+  runtime: { provider: string; model: string; settings_revision: number } | null;
+  missing_tables: string[];
+  fingerprint: string | null;
+  issues: { code: string; file?: string; row?: number }[];
+}
+export type BulkAction = 'START' | 'PAUSE' | 'RESUME' | 'CANCEL' | 'RETRY';
+export interface DraftReview {
+  draft_id: string; source_filename?: string; review_status?: string;
+}
+export interface DocumentReview { drafts: DraftReview[]; validation: unknown[] }
+
 interface WireAssignment extends Omit<Assignment, 'period_id'> { period: number }
 interface WireRun {
   run_id: string; parent_run_id: string | null; dataset_fingerprint: string; mode: Mode;
@@ -241,6 +260,28 @@ async function complete(job: Job) {
   throw new ApiError('JOB_STILL_RUNNING', 'Backend zatím požadavek nedokončil.');
 }
 
+const bulkPath = (job: string) => `/preparation/bulk/${id(job)}`;
+const uploadZip = (file: File): RequestInit => {
+  const form = new FormData();
+  form.append('file', file);
+  return { method: 'POST', body: form };
+};
+export const bulk = {
+  list: () => json<Omit<BulkJob, 'documents'>[]>('/preparation/bulk'),
+  upload: (file: File, requestId: string) => json<BulkJob>(`/preparation/bulk?request_id=${id(requestId)}`, uploadZip(file)),
+  status: (job: string) => json<BulkJob>(bulkPath(job)),
+  control: (job: string, action: BulkAction) => json<BulkJob>(`${bulkPath(job)}/control`, post({ action })),
+  tables: (job: string, file: File) => json<BulkJob>(`${bulkPath(job)}/tables`, uploadZip(file)),
+  document: (job: string, number: number) => json<DocumentReview>(`${bulkPath(job)}/documents/${number}`),
+  review: (job: string, body: { document_number: number; draft_id: string; reason: string; edits: object[]; decision: string }) =>
+    json<BulkJob>(`${bulkPath(job)}/review`, post(body)),
+  build: (job: string) => json<BulkJob>(`${bulkPath(job)}/build`, post({})),
+  use: (job: string) => json<{ import_id: string; fingerprint: string }>(`${bulkPath(job)}/use`, post({})),
+  download: async (job: string) => (await request(`${bulkPath(job)}/dataset`)).blob(),
+  templates: async () => (await request('/preparation/bulk/templates')).blob(),
+  remove: (job: string) => request(`${bulkPath(job)}/delete`, post({})),
+};
+
 export const live = {
   models: () => json<ModelSettings>('/settings/models'),
   providerConfig: () => json<ProviderConfig>('/settings/config'),
@@ -286,8 +327,16 @@ export const live = {
 const imports = new Map<string, string>();
 const datasets = new Map<string, Dataset>();
 let version = '—';
-const issues = (rows: { code: string; message?: string; severity?: Issue['severity']; file?: string; pointer?: string }[]): Issue[] =>
-  rows.map(row => ({ ...row, message: row.message ?? row.code, severity: row.severity ?? 'ERROR' }));
+const importReasons: Record<string, string> = {
+  SYLLABUS_ZIP_REQUIRES_PREPARATION: 'ZIP obsahuje sylaby PDF. Nahrajte jej v části Vytvořit vlastní dataset.',
+  PACKAGE_INVENTORY: 'Obsah ZIPu neodpovídá formátu. Zkontrolujte názvy povinných JSON souborů.',
+  MISSING_FILE: 'V ZIPu chybí povinný soubor. Doplňte jej podle specifikace datasetu.',
+  HASH_MISMATCH: 'Kontrolní součet nesouhlasí s manifestem. Znovu vytvořte export včetně manifestu.',
+  UNKNOWN_REFERENCE: 'Záznam odkazuje na neznámou položku. Opravte uvedenou vazbu v datech.',
+  UNSUPPORTED_VERSION: 'Použijte kanonický formát campusflowai/1.0.',
+};
+const issues = (rows: { code: string; gate?: Issue['gate']; message?: string; severity?: Issue['severity']; file?: string; pointer?: string }[]): Issue[] =>
+  rows.map(row => ({ ...row, message: row.message ?? importReasons[row.code] ?? `Opravte označenou položku podle datového kontraktu (${row.code}).`, severity: row.severity ?? 'ERROR' }));
 const unsupported = async (): Promise<never> => { throw new ApiError('UNSUPPORTED', 'Tato operace není dostupná v místním API.'); };
 
 export const httpApi: Api = {
@@ -309,7 +358,11 @@ export const httpApi: Api = {
   async getImport(importId) {
     const row = await json<{ import_id: string; import_status: 'ACCEPTED' | 'REJECTED'; fingerprint: string | null; issues: Parameters<typeof issues>[0] }>(`/imports/${id(importId)}`);
     return { import_id: row.import_id, file_name: imports.get(row.import_id) ?? 'CampusFlow ZIP', status: row.import_status,
-      gates: [], issues: issues(row.issues), snapshot_id: row.fingerprint, mock: false };
+      gates: (['G0', 'G1', 'G2', 'G3', 'G4', 'G5', 'G6'] as const).map(gate => ({ gate,
+        state: row.issues.some(issue => issue.gate === gate) ? 'FAILED'
+          : row.import_status === 'ACCEPTED' && gate <= 'G3' ? 'PASSED' : 'NOT_EVALUATED',
+      })),
+      issues: issues(row.issues), snapshot_id: row.fingerprint, mock: false };
   },
   async getDataset(fingerprint) {
     const existing = datasets.get(fingerprint);

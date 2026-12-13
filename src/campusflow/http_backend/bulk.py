@@ -1,0 +1,422 @@
+"""Private, restartable extraction jobs. The parser runs in its independent environment."""
+import asyncio
+from hashlib import sha256
+import json
+import shutil
+from pathlib import Path
+import tempfile
+from time import monotonic, time
+from typing import Annotated, Literal
+from uuid import uuid4
+
+from pydantic import Field, StringConstraints
+
+from .bulk_archive import TABLES, extract_pdfs, extract_tables
+from .contracts import Strict
+from .manager import APIError
+from .preparation import DATASET, PreparationError
+from .settings import write_private_json
+from .storage import private_directory, private_read
+
+RETRY_LIMIT = 2
+DOCUMENT_SECONDS = 240
+MAX_JOB_SECONDS = 8 * 60 * 60
+MAX_JOBS = 24
+
+
+class Document(Strict):
+    number: int
+    name: str
+    filename: str = Field(exclude=True)
+    sha256: str
+    bytes: int
+    state: str
+    duplicate_of: int | None = None
+    attempts: int = 0
+    run: str | None = None
+    problem: str | None = None
+    seconds: float = 0.0
+
+
+class BulkJob(Strict):
+    job_id: str
+    owner: str
+    archive_sha256: str
+    created_at: float
+    state: str = "INVENTORIED"
+    documents: list[Document]
+    runtime: dict | None = None
+    table_generation: str | None = None
+    missing_tables: list[str] = Field(default_factory=lambda: list(TABLES))
+    output_generation: str | None = None
+    import_id: str | None = None
+    fingerprint: str | None = None
+    archive_hash: str | None = None
+    issues: list[dict] = Field(default_factory=list)
+    started_at: float | None = None
+    elapsed_seconds: float = 0.0
+
+    def public(self):
+        data = self.model_dump(exclude={"owner","table_generation","output_generation","started_at"})
+        if self.started_at is not None:
+            data["elapsed_seconds"] += max(0, time()-self.started_at)
+        states = [doc.state for doc in self.documents]
+        data["counts"] = {
+            "discovered": len(states),
+            "processed": sum(s in {"ACCEPTED","REVIEW","FAILED","NEEDS_OCR"} for s in states),
+            "accepted": states.count("ACCEPTED"), "review": states.count("REVIEW"),
+            "failed": sum(states.count(s) for s in ("FAILED","NEEDS_OCR","INVALID_PDF")),
+            "duplicates": states.count("DUPLICATE"),
+        }
+        return data
+
+
+class BulkControl(Strict):
+    action: Literal["START","PAUSE","RESUME","CANCEL","RETRY"]
+
+
+class BulkReview(Strict):
+    document_number: Annotated[int, Field(ge=1, le=256)]
+    draft_id: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9._:-]{1,160}$")]
+    reason: Annotated[str, StringConstraints(min_length=1,max_length=500)]
+    edits: Annotated[list[dict], Field(max_length=32)] = Field(default_factory=list)
+    decision: Literal["approve","needs_review","reject"] | None = None
+
+
+class Bulk:
+    def __init__(self, preparation):
+        self.preparation = preparation
+        self.manager = preparation.manager
+        self.root = private_directory(preparation.state / "bulk-jobs")
+        self.active = None
+        self.task = None
+        self.shutting_down = False
+        for directory in self.root.iterdir():
+            if len(directory.name)!=32 or any(ch not in "0123456789abcdef" for ch in directory.name):
+                continue
+            try:
+                job = self.load(directory.name)
+            except APIError:
+                continue
+            if job.state in {"RUNNING","PAUSE_PENDING","BUILDING","APPLYING_REVIEW"}:
+                self.interrupt(job)
+
+    def home(self, job):
+        return self.root / job.job_id
+
+    def save(self, job, directory=None):
+        data = job.model_dump()
+        for row, doc in zip(data["documents"],job.documents,strict=True):
+            row["filename"] = doc.filename
+        # The persisted form includes the safe internal file alias, unlike the public projection.
+        class Envelope(Strict):
+            job: dict
+        write_private_json((directory or self.home(job)) / "job.json", Envelope(job=data))
+
+    def load(self, identifier):
+        try:
+            directory = private_directory(self.root / identifier) if (self.root / identifier).is_dir() else None
+            if directory is not None:
+                return BulkJob.model_validate(json.loads(private_read(directory / "job.json"))["job"])
+        except (FileNotFoundError, PermissionError, ValueError, KeyError):
+            pass
+        raise APIError(404,"PREPARATION_JOB_NOT_FOUND")
+
+    def get(self, owner, identifier):
+        job = self.active if self.active and self.active.job_id == identifier else self.load(identifier)
+        if job.owner != owner:
+            raise APIError(404,"PREPARATION_JOB_NOT_FOUND")
+        return job
+
+    def list(self, owner):
+        jobs = []
+        for directory in self.root.iterdir():
+            if len(directory.name) != 32 or any(ch not in "0123456789abcdef" for ch in directory.name):
+                continue
+            try:
+                job = self.get(owner,directory.name)
+            except APIError:
+                continue
+            row = job.public()
+            row.pop("documents")
+            jobs.append(row)
+        return sorted(jobs,key=lambda row:row["created_at"],reverse=True)
+
+    def create(self, owner, request_id, path):
+        digest = sha256(path.read_bytes()).hexdigest()
+        identifier = sha256((owner+"\0"+request_id).encode()).hexdigest()[:32]
+        destination = self.root / identifier
+        if destination.exists():
+            existing = self.get(owner,identifier)
+            if existing.archive_sha256!=digest:
+                raise APIError(409,"PREPARATION_REQUEST_CHANGED")
+            return existing
+        if not self.preparation.available:
+            raise APIError(503,"PREPARATION_CLI_UNAVAILABLE")
+        if sum(1 for child in self.root.iterdir() if len(child.name)==32) >= MAX_JOBS:
+            raise APIError(429,"PREPARATION_STORAGE_LIMIT")
+        with tempfile.TemporaryDirectory(dir=self.root,prefix=".upload-") as staging:
+            job_root = private_directory(Path(staging)/"job")
+            documents = extract_pdfs(path,private_directory(job_root/"pdfs"))
+            job = BulkJob(job_id=identifier,owner=owner,created_at=time(),archive_sha256=digest,
+                          documents=[Document(**row) for row in documents])
+            self.save(job,job_root)
+            job_root.rename(destination)
+        return job
+
+    def model_binding(self):
+        runtime = self.manager.preparation_runtime()
+        root = self.preparation.root
+        files = [root/"pyproject.toml", root/"config/default.yaml",
+                 *sorted((root/"prompts").glob("*.md")), *sorted((root/"schemas").glob("*.json"))]
+        runtime["resources_sha256"] = sha256(b"".join(p.read_bytes() for p in files)).hexdigest()
+        return runtime
+
+    def invalidate(self, job):
+        job.output_generation = job.import_id = job.fingerprint = job.archive_hash = None
+        job.issues = []
+
+    def store_tables(self, job, path):
+        self.require_idle_job(job)
+        root = self.home(job)
+        with tempfile.TemporaryDirectory(dir=root,prefix=".tables-") as staging:
+            generation=uuid4().hex
+            target=private_directory(Path(staging)/"tables")
+            missing=extract_tables(path,target)
+            target.rename(root/generation)
+        self.invalidate(job)
+        job.table_generation=generation
+        job.missing_tables=missing
+        if job.state=="DATASET_READY":
+            job.state="REVIEW"
+        self.save(job)
+
+    @staticmethod
+    def require_idle_job(job):
+        if job.state in {"RUNNING","PAUSE_PENDING","BUILDING","APPLYING_REVIEW"}:
+            raise APIError(409,"PREPARATION_JOB_ACTIVE")
+
+    def finish_timer(self, job):
+        if job.started_at is not None:
+            job.elapsed_seconds += max(0,time()-job.started_at)
+            job.started_at = None
+
+    def interrupt(self, job, state="INTERRUPTED"):
+        self.finish_timer(job)
+        for doc in job.documents:
+            if doc.state=="RUNNING":
+                doc.state="INTERRUPTED"
+        job.state=state
+        self.save(job)
+
+    async def control(self, job, action):
+        active=self.active is job and self.task and not self.task.done()
+        if action=="PAUSE" and active and job.state=="RUNNING":
+            job.state="PAUSE_PENDING"
+            self.save(job)
+            return
+        if action=="CANCEL" and active:
+            self.task.cancel()
+            await asyncio.gather(self.task,return_exceptions=True)
+            if job.state!="CANCELLED":
+                self.interrupt(job,"CANCELLED")
+            return
+        states={"START":{"INVENTORIED"},"RESUME":{"PAUSED","INTERRUPTED","CANCELLED"},"RETRY":{"REVIEW","FAILED"}}
+        if action not in states or job.state not in states[action] or self.task and not self.task.done():
+            raise APIError(409,"PREPARATION_ACTION_NOT_AVAILABLE")
+        bindings = self.model_binding()
+        if job.runtime is not None and bindings != job.runtime:
+            raise APIError(409,"PREPARATION_CONFIGURATION_CHANGED")
+        pending=[doc for doc in job.documents if doc.state in (
+            {"FAILED"} if action=="RETRY" else {"PENDING","INTERRUPTED"}) and doc.attempts<RETRY_LIMIT]
+        if not pending:
+            raise APIError(409,"NO_RETRYABLE_DOCUMENTS")
+        self.manager.reserve_preparation_inference()
+        try:
+            for doc in pending:
+                doc.state="PENDING"
+            self.invalidate(job)
+            job.runtime=bindings
+            job.state="RUNNING"
+            job.started_at=time()
+            self.save(job)
+            self.active=job
+            self.task=asyncio.create_task(self.run(job))
+        except BaseException:
+            self.manager.release_preparation_inference()
+            raise
+        self.task.add_done_callback(lambda _:self.manager.release_preparation_inference())
+
+    async def run(self, job):
+        root = self.home(job)
+        try:
+            for doc in job.documents:
+                if job.state=="PAUSE_PENDING":
+                    job.state="PAUSED"
+                    break
+                if doc.state!="PENDING":
+                    continue
+                remaining = min(MAX_JOB_SECONDS,len(job.documents)*DOCUMENT_SECONDS*RETRY_LIMIT)
+                remaining -= job.elapsed_seconds + time()-job.started_at
+                if remaining <= 1:
+                    job.issues=[{"code":"PREPARATION_JOB_BUDGET"}]
+                    job.state="FAILED"
+                    break
+                file = root/"pdfs"/str(doc.number)/doc.filename
+                if file.is_symlink() or sha256(file.read_bytes()).hexdigest()!=doc.sha256:
+                    doc.problem,doc.state="INPUT_HASH_CHANGED","FAILED"
+                    self.save(job)
+                    continue
+                doc.attempts+=1
+                doc.run=f"doc-{doc.number}-{doc.attempts}"
+                doc.state="RUNNING"
+                start=monotonic()
+                self.save(job)
+                try:
+                    result = await self.preparation.invoke(root, [
+                        "--runs-dir",str(root/"runs"),"parse",str(file),"--run-id",doc.run,
+                        "--provider",job.runtime["provider"],"--model",job.runtime["model"],
+                        "--temperature",str(job.runtime["temperature"]),
+                    ],min(DOCUMENT_SECONDS,remaining),allow_rejected=True)
+                    if (result.get("provider_name")!=job.runtime["provider"] or
+                            result.get("model_id")!=job.runtime["model"] or
+                            set(result.get("input_hashes",{}).values())!={doc.sha256}):
+                        raise PreparationError("EXTRACTION_IDENTITY_MISMATCH")
+                    if result.get("documents_needs_ocr"):
+                        doc.problem,doc.state="NEEDS_OCR","NEEDS_OCR"
+                    elif result.get("documents_succeeded")!=1 or not result.get("drafts_total"):
+                        doc.problem,doc.state="DOCUMENT_EXTRACTION_FAILED","FAILED"
+                    else:
+                        doc.problem=None
+                        doc.state="REVIEW" if result.get("drafts_requiring_review") else "ACCEPTED"
+                except TimeoutError:
+                    doc.problem,doc.state="DOCUMENT_TIMEOUT","FAILED"
+                except (PreparationError,ValueError,OSError) as exc:
+                    doc.problem,doc.state=(str(exc) if isinstance(exc,PreparationError) else "DOCUMENT_EXTRACTION_FAILED"),"FAILED"
+                doc.seconds+=monotonic()-start
+                self.save(job)
+            if job.state in {"RUNNING","PAUSE_PENDING"}:
+                job.state="REVIEW"
+            self.finish_timer(job)
+            self.save(job)
+        except asyncio.CancelledError:
+            self.interrupt(job,"INTERRUPTED" if self.shutting_down else "CANCELLED")
+            raise
+        except Exception:
+            self.interrupt(job,"FAILED")
+            job.issues=[{"code":"PREPARATION_FAILED"}]
+            self.save(job)
+
+    async def close(self):
+        self.shutting_down=True
+        if self.task and not self.task.done():
+            self.task.cancel()
+            await asyncio.gather(self.task,return_exceptions=True)
+
+    def document(self, job, number):
+        if not 1<=number<=len(job.documents):
+            raise APIError(404,"PREPARATION_DOCUMENT_NOT_FOUND")
+        doc = job.documents[number-1]
+        if doc.state not in {"ACCEPTED","REVIEW"} or doc.run is None:
+            raise APIError(409,"EXTRACTION_RESULT_UNAVAILABLE")
+        directory = self.home(job)/"runs"/doc.run
+        return doc,directory
+
+    def review_data(self, job, number):
+        doc, directory=self.document(job,number)
+        def rows(folder,pattern):
+            return [json.loads(p.read_bytes()) for p in sorted((directory/folder).glob(pattern))
+                    if not p.is_symlink() and p.stat().st_size<=1024*1024]
+        return {"sha256":doc.sha256,"drafts":rows("drafts","*.json"),"validation":rows("validations","*.json")}
+
+    async def review(self, job, body):
+        self.require_idle_job(job)
+        doc,_ = self.document(job,body.document_number)
+        if not any(row["draft_id"]==body.draft_id for row in self.review_data(job,body.document_number)["drafts"]):
+            raise APIError(422,"INVALID_OR_STALE_CORRECTION")
+        previous=job.state
+        job.state="APPLYING_REVIEW"
+        self.save(job)
+        root=self.home(job)
+        try:
+            with tempfile.TemporaryDirectory(dir=root,prefix=".review-") as staging:
+                request=Path(staging)/"review.json"
+                request.write_text(json.dumps(body.model_dump()|{"expected_source_sha256":doc.sha256}))
+                result=await self.preparation.invoke(root, [
+                    "--runs-dir",str(root/"runs"),"bulk-review","--run-id",doc.run,
+                    "--review-file",str(request),
+                ],30,allow_rejected=True)
+                if result.get("status")=="REJECTED":
+                    raise APIError(422,"INVALID_OR_STALE_CORRECTION")
+            self.invalidate(job)
+            validators=self.review_data(job,body.document_number)["validation"]
+            doc.state="ACCEPTED" if validators and all(
+                row.get("validation_status") not in {"invalid","INVALID"}
+                and not row.get("requires_manual_review") for row in validators) else "REVIEW"
+            previous="REVIEW"
+            return result
+        finally:
+            job.state=previous
+            self.save(job)
+
+    async def build(self, job):
+        self.require_idle_job(job)
+        if job.missing_tables or job.table_generation is None:
+            raise APIError(422,"MISSING_SUPPLEMENTARY_TABLES")
+        if not any(d.state in {"ACCEPTED","REVIEW"} for d in job.documents) or any(
+                d.state not in {"ACCEPTED","REVIEW","DUPLICATE"} for d in job.documents):
+            raise APIError(409,"EXTRACTION_INCOMPLETE")
+        self.invalidate(job)
+        job.state="BUILDING"
+        self.save(job)
+        root=self.home(job)
+        try:
+            with tempfile.TemporaryDirectory(dir=root,prefix=".build-") as staging:
+                request=Path(staging)/"records.json"
+                request.write_text(json.dumps([{"run_id":doc.run,"sha256":doc.sha256} for doc in job.documents if doc.run]))
+                output=Path(staging)/"output"
+                reply=await self.preparation.invoke(root, [
+                    "--runs-dir",str(root/"runs"),"bulk-build","--records",str(request),
+                    "--tables",str(root/job.table_generation),"--output",str(output),
+                ],120,allow_rejected=True)
+                if reply.get("status")!="ACCEPTED":
+                    job.issues=reply.get("issues",[])[:100]
+                    return
+                archive=output/DATASET
+                if not archive.is_file() or archive.is_symlink() or archive.stat().st_size>16*1024*1024:
+                    raise APIError(422,"INVALID_GENERATED_DATASET")
+                digest=sha256(archive.read_bytes()).hexdigest()
+                if digest!=reply.get("sha256"):
+                    raise APIError(422,"GENERATED_DATASET_CHECKSUM_MISMATCH")
+                accepted=await asyncio.to_thread(self.manager.import_file,archive)
+                if accepted["import_status"]!="ACCEPTED":
+                    job.issues=accepted["issues"][:100]
+                    return
+                name=uuid4().hex
+                output.rename(root/name)
+                job.output_generation=name
+                job.fingerprint=accepted["fingerprint"]
+                job.import_id=accepted["import_id"]
+                job.archive_hash=digest
+                job.state="DATASET_READY"
+        finally:
+            if job.state=="BUILDING":
+                job.state="REVIEW"
+            self.save(job)
+
+    def delete(self,job):
+        self.require_idle_job(job)
+        directory=private_directory(self.home(job))
+        if directory.parent!=self.root or directory.is_symlink():
+            raise APIError(409,"PREPARATION_JOB_PATH_INVALID")
+        shutil.rmtree(directory)
+        if self.active is job:
+            self.active=None
+
+    def artifact(self,job):
+        if job.state!="DATASET_READY" or job.output_generation is None:
+            raise APIError(409,"CURRENT_DATASET_UNAVAILABLE")
+        p=self.home(job)/job.output_generation/DATASET
+        if not p.is_file() or p.is_symlink() or sha256(p.read_bytes()).hexdigest()!=job.archive_hash:
+            raise APIError(409,"GENERATED_DATASET_CHECKSUM_MISMATCH")
+        return p

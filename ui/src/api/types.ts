@@ -70,6 +70,7 @@ export interface Dataset {
 export type GateId = 'G0' | 'G1' | 'G2' | 'G3' | 'G4' | 'G5' | 'G6';
 export type GateState = 'PENDING' | 'RUNNING' | 'PASSED' | 'FAILED' | 'SKIPPED' | 'NOT_EVALUATED';
 export interface Issue {
+  gate?: GateId;
   code: string;
   message: string;
   severity: 'ERROR' | 'WARNING' | 'INFO';

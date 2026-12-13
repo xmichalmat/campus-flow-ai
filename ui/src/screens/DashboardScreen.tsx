@@ -180,7 +180,7 @@ export function DashboardScreen() {
           title="Demo providery, zdroje a správa relace"
           actions={
             <a className="btn" href="#/settings">
-              <SlidersHorizontal size={16} aria-hidden /> Nastavení (MOCK)
+              <SlidersHorizontal size={16} aria-hidden /> Nastavení modelů
             </a>
           }
         >

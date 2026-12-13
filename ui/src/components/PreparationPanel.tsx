@@ -34,7 +34,7 @@ export function PreparationPanel({ disabled }: { disabled: boolean }) {
     catch (problem) { setError(errorText(problem)); }
     finally { setBusy(false); }
   };
-  return <Panel title="Příprava demonstračních dat">
+  return <Panel title="Připravené syntetické demo">
     <p className="help">Připravené demo použije ověřené výstupy pro 25 ilustračních PDF a tři ruční opravy. Živá ukázka zpracuje jeden ilustrační dokument pro kontrolu a nevytváří plánovací dataset.</p>
     <div className="actions">
       <button className="btn primary" disabled={disabled || active || busy} onClick={() => void start('prepared')}>Připravit syntetické demo</button>
