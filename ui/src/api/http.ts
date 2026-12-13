@@ -1,4 +1,4 @@
-import { ApiError, type Api, type Assignment, type CaseDossier, type CaseRecovery, type ScopeReview, type RetainedScopeValidation, type DecisionAction, type Dataset,
+import { ApiError, type Api, type Assignment, type CaseDossier, type CaseRecovery, type ConstraintStatistics, type ScopeReview, type RetainedScopeValidation, type DecisionAction, type Dataset,
   type Issue, type Mode, type Participation, type RunEvent, type RunSnapshot, type RunStatus, type RunResult } from './types';
 
 interface ModelSettings {
@@ -677,7 +677,9 @@ export const httpApi: Api = {
     const data = await json<{ run: WireRun; validation: { complete: boolean; valid: boolean; missing: string[];
       violations: { rule: string; events: string[]; detail: string }[];
       retained_scope_validation?: RetainedScopeValidation | null };
-      quality: Record<string, unknown> | null; export_available: boolean }>(`${runPath(rid)}/result`);
+      quality: Record<string, unknown> | null;
+      constraint_statistics?: ConstraintStatistics | null;
+      export_available: boolean }>(`${runPath(rid)}/result`);
     const run = await httpApi.getRun(rid);
     const v = data.validation;
     const validation: RunResult['validation'] = {
@@ -692,7 +694,8 @@ export const httpApi: Api = {
       soft_metrics: data.quality ? Object.entries(data.quality).filter((entry): entry is [string, number] => typeof entry[1] === 'number')
         .map(([name, value]) => ({ name, value, unit: '', definition: '' })) : null,
       backend_version: version, git_revision: null, files: [], exportAvailable: data.export_available,
-      qualityReport: data.quality, scopeReview: data.run.scope_review,
+      qualityReport: data.quality, constraintStatistics: data.constraint_statistics ?? null,
+      scopeReview: data.run.scope_review,
       retainedScopeValidation: v.retained_scope_validation ?? data.run.scope_review?.retained_validation ?? null,
     };
   },

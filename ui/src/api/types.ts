@@ -387,6 +387,102 @@ export interface Feedback extends Omit<FeedbackRequest, 'request_id'> {
 
 export type Verdict = 'VALID_COMPLETE' | 'INCOMPLETE' | 'INVALID' | 'UNKNOWN' | 'STOPPED' | 'FAILED' | 'TIMEOUT' | 'UNRESOLVED_ESCALATION' | 'VALIDATION_REPORT';
 export interface ResultFile { name: string; content: string; incomplete: boolean; mime_type?: string; draft?: boolean }
+export interface HardRuleStat {
+  rule: string;
+  label: string;
+  evaluated_instances: number;
+  satisfied_instances: number;
+  violated_instances: number;
+  checker_violations: number;
+  full_catalog_checker_violations: number;
+  compliance_percentage: number | null;
+  applicable: boolean;
+  violations: { events: string[]; detail: string }[];
+}
+export interface TeacherPrefStat {
+  teacher_id: string;
+  teacher_alias: string;
+  preferred_periods: number[];
+  evaluated: number;
+  satisfied: number;
+  violated: number;
+  not_applicable: number;
+  not_evaluated_missing: number;
+  satisfaction_percentage: number | null;
+}
+export interface ViolatedPreferenceEvent {
+  event_id: string;
+  course_id: string;
+  course_name: string;
+  section_id: string;
+  teacher_id: string;
+  teacher_alias: string;
+  day: number;
+  period: number;
+  room_id: string;
+  preferred_periods: number[];
+}
+export interface ConstraintStatistics {
+  statistics_version: string;
+  run_id: string;
+  dataset_fingerprint: string;
+  dataset_revision: number;
+  scope_fingerprint: string | null;
+  schedule_digest: string;
+  completeness: {
+    original_total: number;
+    original_assigned: number;
+    original_complete: boolean;
+    original_percentage: number | null;
+    retained_total: number;
+    retained_assigned: number;
+    retained_complete: boolean;
+    retained_percentage: number | null;
+    retained_scope_valid: boolean;
+    deferred_count: number;
+    deferred_events: string[];
+    unscheduled_active_count: number;
+    unscheduled_active_events: string[];
+    duplicate_or_invalid_count: number;
+    has_deferred: boolean;
+  };
+  hard_constraints: {
+    scope: 'full_catalog' | 'retained_scope';
+    independent_checker_valid: boolean;
+    full_catalog_valid: boolean;
+    active_checker_violations: number;
+    retained_scope_checker_violations: number;
+    full_catalog_checker_violations: number;
+    evaluated_instances: number;
+    satisfied_instances: number;
+    violated_instances: number;
+    compliance_percentage: number | null;
+    by_rule: HardRuleStat[];
+  };
+  soft_preferences: {
+    definition: string;
+    applicable: boolean;
+    evaluated_instances: number;
+    satisfied_instances: number;
+    violated_instances: number;
+    not_applicable_events: number;
+    not_evaluated_missing: number;
+    not_evaluated_deferred: number;
+    not_evaluated_unscheduled_active: number;
+    satisfaction_percentage: number | null;
+    measure_potential_preference_violations: number;
+    by_teacher: TeacherPrefStat[];
+    violated_events: ViolatedPreferenceEvent[];
+  };
+  objective_metrics: {
+    student_idle_minutes: { value: number; unit: string };
+    teacher_idle_minutes: { value: number; unit: string };
+    total_travel_minutes: { value: number; unit: string };
+    teacher_preference_violations: { value: number; unit: string };
+    unused_booked_seats: { value: number; unit: string };
+  };
+}
+
 export interface RunResult {
   run: RunSnapshot;
   verdict: Verdict;
@@ -397,6 +493,7 @@ export interface RunResult {
   files: ResultFile[];
   exportAvailable?: boolean;
   qualityReport?: Record<string, unknown> | null;
+  constraintStatistics?: ConstraintStatistics | null;
   scopeReview?: ScopeReview | null;
   retainedScopeValidation?: RetainedScopeValidation | null;
 }

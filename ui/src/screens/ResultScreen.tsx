@@ -11,7 +11,7 @@ import { AssistantDrawer } from '../components/AssistantDrawer';
 import { ProposalDrawer } from '../components/ProposalDrawer';
 import { Schedule } from '../components/Schedule';
 import { ScheduleDiff } from '../components/ScheduleDiff';
-import { Badge, Dev, Dl, download, Notice, Panel, usePaged, val, type Tone } from '../components/ui';
+import { Badge, Dev, Dl, download, Notice, Panel, TableScroll, usePaged, val, type Tone } from '../components/ui';
 import { DAY, fmtDuration, fmtMin, keys, label, NA, slotText, t } from '../i18n';
 import { errorText, isActive, leaveRun, newId, useStore } from '../store';
 import { followUpModeFor } from '../utils/route';
@@ -335,6 +335,8 @@ export function ResultScreen({ initialRunId }: { initialRunId?: Id }) {
   const scope = res.scopeReview;
   const retained = res.retainedScopeValidation ?? scope?.retained_validation ?? null;
   const nonH01Violations = v.hard_violations.filter(item => item.rule !== 'H01');
+  const stats = res.constraintStatistics ?? null;
+  const fmtPct = (value: number | null | undefined) => (value == null ? 'N/A' : `${value.toFixed(1).replace('.', ',')} %`);
 
   return (
     <div className="page">
@@ -399,6 +401,141 @@ export function ResultScreen({ initialRunId }: { initialRunId?: Id }) {
             : validateOnly ? t.result.verdict.validationOnly(v.hard_violations.length, v.missing_event_ids.length)
             : t.result.verdict.notValid}
         </Notice>
+      )}
+
+      {stats && (
+        <Panel title="Statistiky splnění podmínek a preferencí">
+          <div className="split" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
+            <div>
+              <h3>Tvrdé podmínky</h3>
+              <p>
+                <Badge tone={stats.hard_constraints.independent_checker_valid ? 'ok' : 'danger'}>
+                  {fmtPct(stats.hard_constraints.compliance_percentage)}
+                </Badge>{' '}
+                <strong>{stats.hard_constraints.active_checker_violations} porušení</strong>
+              </p>
+              <p className="help">
+                {stats.completeness.has_deferred
+                  ? 'Vyhodnoceno nezávislou kontrolou v ponechaném rozsahu (H02–H11 a aktivní události).'
+                  : 'Vyhodnoceno nezávislou kontrolou pravidel H01–H11 nad celým katalogem.'}
+              </p>
+            </div>
+            <div>
+              <h3>Měkké preference</h3>
+              <p>
+                <Badge tone={!stats.soft_preferences.applicable ? 'neutral' : stats.soft_preferences.violated_instances === 0 ? 'ok' : 'info'}>
+                  {fmtPct(stats.soft_preferences.satisfaction_percentage)}
+                </Badge>{' '}
+                <strong>
+                  {stats.soft_preferences.applicable
+                    ? `${stats.soft_preferences.satisfied_instances}/${stats.soft_preferences.evaluated_instances} splněno`
+                    : 'N/A (žádné zadané preference)'}
+                </strong>
+              </p>
+              <p className="help">
+                Preference časových period vyučujících ve výsledném rozvrhu.
+                {stats.soft_preferences.violated_instances > 0 && ` Porušeno: ${stats.soft_preferences.violated_instances}.`}
+                {stats.soft_preferences.not_applicable_events > 0 && ` Bez preference: ${stats.soft_preferences.not_applicable_events}.`}
+                {stats.soft_preferences.not_evaluated_missing > 0 && ` Nevyhodnoceno (nenaplánováno/vynecháno): ${stats.soft_preferences.not_evaluated_missing}.`}
+              </p>
+            </div>
+            <div>
+              <h3>Úplnost rozvrhu</h3>
+              <p>
+                <Badge tone={stats.completeness.original_complete ? 'ok' : stats.completeness.retained_complete ? 'warn' : 'danger'}>
+                  {stats.completeness.has_deferred
+                    ? `${stats.completeness.retained_assigned}/${stats.completeness.retained_total} v upraveném rozsahu`
+                    : `${stats.completeness.original_assigned}/${stats.completeness.original_total} (${fmtPct(stats.completeness.original_percentage)})`}
+                </Badge>
+              </p>
+              <p className="help">
+                {stats.completeness.has_deferred
+                  ? `Původní katalog: ${stats.completeness.original_assigned}/${stats.completeness.original_total} (${fmtPct(stats.completeness.original_percentage)}) · vynecháno k ručnímu dořešení: ${stats.completeness.deferred_count}.`
+                  : stats.completeness.original_complete
+                    ? 'Všechny události původního katalogu jsou umístěny.'
+                    : `Chybí umístit ${stats.completeness.unscheduled_active_count} událostí.`}
+              </p>
+            </div>
+          </div>
+
+          <details style={{ marginTop: 12 }}>
+            <summary>Podrobnosti statistik (pravidla H01–H11, porušené měkké preference a metriky kvality)</summary>
+            <div style={{ display: 'grid', gap: 16, marginTop: 12 }}>
+              <div>
+                <h4>Tvrdé podmínky podle pravidel (H01–H11)</h4>
+                <TableScroll>
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Pravidlo</th>
+                        <th>Popis</th>
+                        <th>Vyhodnoceno</th>
+                        <th>Splněno</th>
+                        <th>Porušení</th>
+                        <th>Plnění</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {stats.hard_constraints.by_rule.map(row => (
+                        <tr key={row.rule}>
+                          <td className="mono">{row.rule}</td>
+                          <td>{row.label}</td>
+                          <td className="num">{row.applicable ? row.evaluated_instances : 'N/A'}</td>
+                          <td className="num">{row.applicable ? row.satisfied_instances : 'N/A'}</td>
+                          <td className="num">{row.checker_violations}</td>
+                          <td className="num">{fmtPct(row.compliance_percentage)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </TableScroll>
+              </div>
+
+              <div>
+                <h4>Porušené měkké preference vyučujících ({stats.soft_preferences.violated_events.length})</h4>
+                {stats.soft_preferences.violated_events.length === 0 ? (
+                  <p className="muted">Žádné porušené preference vyučujících ve výsledném rozvrhu.</p>
+                ) : (
+                  <TableScroll>
+                    <table className="table">
+                      <thead>
+                        <tr>
+                          <th>Událost</th>
+                          <th>Předmět</th>
+                          <th>Vyučující</th>
+                          <th>Umístěno</th>
+                          <th>Preferované periody</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {stats.soft_preferences.violated_events.slice(0, 100).map(item => (
+                          <tr key={item.event_id}>
+                            <td className="mono">{item.event_id}</td>
+                            <td>{item.course_name}</td>
+                            <td className="mono">{item.teacher_alias} ({item.teacher_id})</td>
+                            <td>{DAY[item.day] ?? `Den ${item.day}`}, P{item.period} · {item.room_id}</td>
+                            <td className="mono">{item.preferred_periods.map(p => `P${p}`).join(', ')}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </TableScroll>
+                )}
+              </div>
+
+              <div>
+                <h4>Objektivní metriky kvality rozvrhu</h4>
+                <Dl items={[
+                  ['Prostoje studentů', `${stats.objective_metrics.student_idle_minutes.value} min`],
+                  ['Prostoje vyučujících', `${stats.objective_metrics.teacher_idle_minutes.value} min`],
+                  ['Přesuny mezi budovami', `${stats.objective_metrics.total_travel_minutes.value} min`],
+                  ['Události mimo preferované periody vyučujících', `${stats.objective_metrics.teacher_preference_violations.value} událostí`],
+                  ['Nevyužitá místa v učebnách', `${stats.objective_metrics.unused_booked_seats.value} míst`],
+                ]} />
+              </div>
+            </div>
+          </details>
+        </Panel>
       )}
 
       <ProposalDrawer

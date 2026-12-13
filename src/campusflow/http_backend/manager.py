@@ -30,6 +30,7 @@ from .bulk_archive import pdf_only_zip, supplementary_only_zip
 from .settings import ROLES as MODEL_ROLES, Settings
 from .contracts import SimulationReceipt
 from .simulation_grants import SimulationGrants, candidate
+from .statistics import compute_constraint_statistics
 from .storage import Journal, fsync_directory, private_directory, private_read
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -833,8 +834,11 @@ class Manager:
                 "deferral_history":scope.get("deferral_history",[]),
             },ensure_ascii=False,sort_keys=True,indent=2)+"\n").encode()
             files.pop("quality-report.json",None)
+        constraint_stats=compute_constraint_statistics(p,schedule,run_id=rid,scope_review=scope)
+        files["constraint-statistics.json"]=(json.dumps(constraint_stats,ensure_ascii=False,sort_keys=True,indent=2)+"\n").encode()
         data={"run":view,"validation":json.loads(files["validation-report.json"]),
               "quality":json.loads(files["quality-report.json"]) if "quality-report.json" in files else None,
+              "constraint_statistics":constraint_stats,
               "export_available":True,"files":[{"name":k,"sha256":sha256(v).hexdigest(),"bytes":len(v)}
                                               for k,v in sorted(files.items())]}
         return data,files

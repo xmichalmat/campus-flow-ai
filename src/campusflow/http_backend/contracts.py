@@ -406,6 +406,7 @@ class ResultView(Strict):
     run: RunView
     validation: dict
     quality: dict | None
+    constraint_statistics: dict | None = None
     export_available: bool
     files: list[dict]
 
