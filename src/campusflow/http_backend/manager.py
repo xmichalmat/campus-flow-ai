@@ -87,8 +87,12 @@ class Manager:
         self.directory = private_directory(self.state/"datasets")
         key = private_read(self.state/"checkpoint.key")
         self.checkpoints = Checkpoints(self.state/"checkpoints", key)
-        self.settings = Settings(self.state, model_assignments)
         self.journal = Journal(state)
+        try:
+            self.settings = Settings(self.state, model_assignments, journal=self.journal, key=key)
+        except BaseException:
+            self.journal.close()
+            raise
         self.simulation_grants = SimulationGrants(self.journal, key)
         self.lock = RLock()
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="campusflow-local")
@@ -373,11 +377,13 @@ class Manager:
             self.settings.update(body)
             return self.provider_settings()
 
-    def check_provider(self, provider):
+    def check_provider(self, provider, principal=None, test=None):
         with self.lock:
             profile=self.settings.value.providers[provider]
             if provider!="ollama":
-                return self.settings.probe_external(provider)
+                if test and test.synthetic_inference:
+                    self.ensure_idle()
+                return self.settings.probe_external(provider, principal=principal, test=test)
             inventory=self.inventory() if profile.enabled else {}
             return self.settings.check(provider,inventory)
 

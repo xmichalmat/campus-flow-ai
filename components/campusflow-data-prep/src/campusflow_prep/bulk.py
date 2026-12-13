@@ -4,6 +4,8 @@ from pathlib import Path
 
 from campusflow_prep.adapter.campusflow_v1 import CampusFlowAdapter
 from campusflow_prep.adapter.packager import package_dataset_zip, validate_campusflow_package
+from campusflow_prep.feasibility.solver import check_feasibility
+from campusflow_prep.importer.automatic import SupplementApproval, SupplementProblem, generate_tables, package_tables
 from campusflow_prep.importer.supplementary import load_supplementary_context
 from campusflow_prep.pipeline.validator import DraftValidator
 from campusflow_prep.review.service import ReviewService
@@ -21,7 +23,7 @@ def document_review(runs_dir, run_id, infile):
             "validation": report.model_dump(mode="json")}
 
 
-def build_package(runs_dir, records, tables, output):
+def build_package(runs_dir, records, tables, output, auto_profile=None):
     drafts, normalized = [], {}
     for item in json.loads(records.read_text()):
         repo = CourseRepository(runs_dir, item["run_id"])
@@ -47,12 +49,26 @@ def build_package(runs_dir, records, tables, output):
         draft.readiness_status = report.readiness_status
     if issues:
         return {"status": "REJECTED", "issues": issues}
+    generated = None
+    if auto_profile is not None:
+        output.mkdir()
+        selected_tables = output / "tables"
+        try:
+            approval = SupplementApproval.model_validate_json(auto_profile.read_bytes())
+            generated = generate_tables(drafts, approval, tables, selected_tables)
+        except SupplementProblem as error:
+            return {"status": "REJECTED", "issues": [error.issue]}
+        except (ValueError, KeyError, TypeError, OSError):
+            return {"status": "REJECTED", "issues": [{"code": "INVALID_SUPPLEMENT_PROFILE_OR_TABLES"}]}
+        tables = selected_tables
+    if tables is None:
+        return {"status": "REJECTED", "issues": [{"code": "MISSING_SUPPLEMENTARY_TABLES"}]}
     supplement = load_supplementary_context(tables, drafts=drafts)
     if not supplement.ok or supplement.context is None:
         return {"status": "REJECTED", "issues": [
             {"code": issue.code, "file": issue.file, "row": issue.row} for issue in supplement.issues
         ][:100]}
-    output.mkdir()
+    output.mkdir(exist_ok=True)
     content = output / "dataset"
     result = CampusFlowAdapter().export(drafts, supplement.context, content)
     if result.status != "ACCEPTED":
@@ -61,6 +77,20 @@ def build_package(runs_dir, records, tables, output):
     archive = output / "campusflow_dataset_v1.zip"
     _, digest = package_dataset_zip(content, archive)
     report = validate_campusflow_package(archive)
-    return {"status": report.status, "sha256": digest, "issues": [
+    reply = {"status": report.status, "sha256": digest, "issues": [
         {"code": issue.code, "path": getattr(issue, "pointer", None)} for issue in report.issues
     ][:100]}
+    if report.status == "ACCEPTED" and generated is not None:
+        tables_zip = output / "campusflow_supplementary.zip"
+        package_tables(tables, tables_zip)
+        result = check_feasibility(archive, timeout_seconds=8)
+        reply.update(supplement=generated, table_sha256=compute_file_hash(tables_zip),
+                     feasibility={"status": result.status.value, "solver": result.solver_backend,
+                                  "events": result.events_count,
+                                  "independent_checker": result.schedule_verified_by_independent_checker})
+    return reply
+
+
+def compute_file_hash(path):
+    from hashlib import sha256
+    return sha256(path.read_bytes()).hexdigest()

@@ -65,6 +65,14 @@ def test_bulk_upload_archives_have_isolated_auth_and_strict_inventory(tmp_path):
         assert classified.json()["issues"][0]["code"] == "SYLLABUS_ZIP_REQUIRES_PREPARATION"
         assert c.post(url + "/delete", headers=key).status_code == 204
         assert c.get(url, headers=key).status_code == 404
+        pdfs = [("file", ("a.pdf", b"%PDF-1.4 fixture A", "application/pdf")),
+                ("file", ("b.pdf", b"%PDF-1.4 fixture B", "application/pdf"))]
+        multi = c.post(P, params={"request_id":"direct-pdfs"}, headers=key, files=pdfs)
+        assert multi.status_code == 201 and multi.json()["counts"]["discovered"] == 2
+        same = c.post(P, params={"request_id":"direct-pdfs"}, headers=key, files=pdfs)
+        assert same.json()["job_id"] == multi.json()["job_id"]
+        duplicate = c.post(P, params={"request_id":"duplicate-pdfs"}, headers=key, files=pdfs[:1]*2)
+        assert duplicate.json()["code"] == "ARCHIVE_PATH_COLLISION"
 
 
 def wait_state(c, url, key, predicate):

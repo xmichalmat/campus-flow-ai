@@ -25,7 +25,24 @@ const STATUS: Record<string, string> = {
   NETWORK_ERROR: 'Poskytovatel je dočasně nedostupný.',
   RATE_LIMITED: 'Poskytovatel omezil počet požadavků nebo čerpání kvóty.',
   METADATA_AVAILABLE_FREE_TIER_UNVERIFIED: 'Model byl nalezen. Podmínky nulové ceny stále vyžadují ověření; inference je blokována.',
-  FREE_TIER_UNVERIFIED: 'Podmínky nulové ceny nebyly ověřeny. Síťový požadavek byl zablokován.',
+  FREE_TIER_UNVERIFIED: 'Ověřte aktuální podmínky nulové ceny zvoleného modelu a účtu.',
+  OPENROUTER_PRICE_UNVERIFIED: 'Ceník přesného modelu neprokázal nulovou cenu.',
+  OPENROUTER_ACCOUNT_TIER_UNVERIFIED: 'Odpověď o klíči nepotvrdila bezplatný tarif.',
+  OPENROUTER_QUOTA_UNVERIFIED: 'Odpověď o klíči nepotvrdila zbývající bezplatnou kvótu.',
+  OPENROUTER_ROUTE_UNVERIFIED: 'Pro přesný model chybí ověřená trasa s nulovými cenami.',
+  GROQ_ORGANIZATION_TIER_UNVERIFIED: 'Model je dostupný. Bezplatný tarif organizace vyžaduje ověření.',
+  GEMINI_PROJECT_BILLING_UNVERIFIED: 'Model je dostupný. Nastavení účtování konkrétního projektu vyžaduje ověření.',
+  CLOUDFLARE_WORKERS_PLAN_UNVERIFIED: 'Model je dostupný. Stav Workers Free pro tento účet vyžaduje ověření.',
+  CLOUDFLARE_MODEL_REQUIRES_PAID_PLAN: 'Zvolený model vyžaduje placený tarif nebo kredity.',
+  ZERO_COST_ELIGIBLE: 'Nulová cena, kvóta a jedna trasa byly ověřeny. Lze spustit jeden test s fiktivním obsahem.',
+  INFERENCE_VERIFIED: 'Test s fiktivním obsahem vrátil platnou strukturovanou odpověď.',
+  SYNTHETIC_PROBE_ALREADY_USED: 'Povolený pokus pro tohoto poskytovatele je vyčerpaný.',
+  SYNTHETIC_PROBE_ATTESTATION_REQUIRED: 'Před testem potvrďte oprávnění a nulovou cenu.',
+  TIMEOUT: 'Odpověď poskytovatele překročila časový limit.',
+  PROVIDER_OVERLOADED: 'Poskytovatel hlásí dočasné přetížení.',
+  INVALID_RESPONSE: 'Odpověď poskytovatele neodpovídá očekávanému formátu.',
+  MODEL_IDENTITY_MISMATCH: 'Odpovídající model se liší od ověřené volby.',
+  BILLING_BLOCKED: 'Vrácený údaj o ceně vyřadil poskytovatele z testu s nulovou cenou.',
 };
 
 export function SettingsScreen() {
@@ -36,6 +53,7 @@ export function SettingsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [consent, setConsent] = useState(false);
 
   const refresh = async () => {
     try {
@@ -79,12 +97,13 @@ export function SettingsScreen() {
     finally { setBusy(false); }
   };
 
-  const test = async (id: ProviderId) => {
+  const test = async (id: ProviderId, synthetic = false) => {
+    setConsent(false);
     setError(null);
     setChecks(current => ({ ...current, [id]: undefined }));
     setBusy(true);
     try {
-      const check = await live.testProvider(id);
+      const check = await live.testProvider(id, synthetic);
       setChecks(current => ({ ...current, [id]: check }));
     } catch (problem) { setError(errorText(problem)); }
     finally { setBusy(false); }
@@ -105,7 +124,7 @@ export function SettingsScreen() {
           const provider = config.providers[id];
           const check = checks[id];
           return <Panel key={id} title={title} actions={<button type="button" className="btn" disabled={busy}
-            onClick={() => void test(id)}>Otestovat uložené nastavení</button>}>
+            onClick={() => void test(id)}>{id === 'ollama' ? 'Otestovat uložené nastavení' : 'Ověřit model a nulovou cenu'}</button>}>
             <label className="check"><input type="checkbox" checked={provider.enabled}
               onChange={event => setProfile(id, { enabled: event.target.checked })} /> Povolit poskytovatele</label>
             <div className="toolbar">
@@ -127,9 +146,26 @@ export function SettingsScreen() {
               {id === 'cloudflare' && <label className="field">Account ID<input value={provider.account_id ?? ''}
                 maxLength={32} onChange={event => setProfile(id, { account_id: event.target.value || null })} /></label>}
             </div>
-            {check && <p role="status">{STATUS[check.status] ?? 'Poskytovatele nelze ověřit.'}
-              {check.missing.map(field => field === 'credential' ? ' Chybí klíč.' : ' Chybí Account ID.')}
-              {check.models.length > 0 && ` Dostupné modely: ${check.models.join(', ')}.`}</p>}
+            {check && <div>
+              <p role="status">{check.model && <strong>{check.model} · </strong>}{STATUS[check.status] ?? 'Poskytovatele nelze ověřit.'}
+                {check.missing.map(field => field === 'credential' ? ' Chybí klíč.' : ' Chybí Account ID.')}
+                {check.remaining_requests !== null && ` Zbývající bezplatná kvóta při ověření ${check.remaining_requests}.`}</p>
+              {check.verified_at && <p>Ověřeno {new Date(check.verified_at).toLocaleString('cs-CZ')}
+                {check.expires_at && ` · platí do ${new Date(check.expires_at).toLocaleString('cs-CZ')}`}</p>}
+              {(check.reported_cost_usd !== null || check.total_tokens !== null) && <p>
+                {check.total_tokens !== null && `${check.total_tokens} tokenů. `}
+                {check.reported_cost_usd !== null ? `Vykázaná cena ${check.reported_cost_usd} USD.` : 'Poskytovatel cenu v odpovědi neuvedl.'}
+              </p>}
+              {!check.inference_verified && check.next_step && <p>{check.next_step}</p>}
+              {check.sources.length > 0 && <p>{check.sources.map((link, index) => <a key={link} href={link} target="_blank" rel="noreferrer">Dokumentace {index + 1}{' '}</a>)}</p>}
+              {check.status === 'ZERO_COST_ELIGIBLE' && !check.synthetic_probe_used && <fieldset>
+                <legend>Jednorázový test připojení</legend>
+                <label className="check"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} />
+                  Povolím jeden požadavek s fiktivním obsahem při ověřené nulové ceně na tomto účtu.
+                </label>
+                <button type="button" className="btn" disabled={busy || !consent} onClick={() => void test(id, true)}>Spustit bezplatný fiktivní test</button>
+              </fieldset>}
+            </div>}
           </Panel>;
         })}
         <datalist id="ollama-models">{config.available_local_models.map(model => <option key={model} value={model} />)}</datalist>

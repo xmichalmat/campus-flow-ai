@@ -442,6 +442,11 @@ class CampusFlowAdapter:
                 ag = agent_by_group[gid]
                 agent_memberships_map[ag.agent_id][course_id] = prio
 
+            if binding.section_room_ids is not None and (len(binding.section_room_ids) != len(binding.section_groups)
+                    or any(not ids or not set(ids).issubset(binding.allowed_room_ids) for ids in binding.section_room_ids)):
+                issues.append(ExportIssue(severity="ERROR", code="INVALID_SECTION_ROOMS", file="sections.json",
+                                          pointer=f"/{b_idx}/allowed_room_ids", message="Invalid per-section room domain"))
+                continue
             # Create concrete sections and exact events 1..blocks_per_section
             for s_idx, grp_ids in enumerate(binding.section_groups, start=1):
                 section_id = _make_cf_id(f"S:{binding.course_code}:{binding.activity_type.value.upper()}:{s_idx}")
@@ -450,7 +455,8 @@ class CampusFlowAdapter:
                         section_id=section_id,
                         course_id=course_id,
                         group_ids=list(grp_ids),
-                        allowed_room_ids=list(binding.allowed_room_ids),
+                        allowed_room_ids=list(binding.section_room_ids[s_idx - 1] if binding.section_room_ids is not None
+                                              else binding.allowed_room_ids),
                     )
                 )
                 for ordinal in range(1, blocks + 1):

@@ -28,11 +28,21 @@ export interface ProviderConfig {
 export interface ProviderCheck {
   status: string; models: string[]; missing: string[];
   metadata_checked: boolean; inference_verified: boolean;
+  model: string | null; plan: string | null; verified_at: string | null; expires_at: string | null;
+  sources: string[]; next_step: string | null; remaining_requests: number | null;
+  synthetic_probe_used: boolean; actual_model: string | null; total_tokens: number | null; reported_cost_usd: number | null;
 }
 
 export interface BulkDocument {
   number: number; name: string; sha256: string; state: string; bytes: number;
   attempts: number; duplicate_of: number | null; problem: string | null;
+}
+export interface SupplementProfile {
+  seed: number; students: number; groups: number; owners: number; rooms: number;
+  buildings: number; days: number; slots: number; minutes: number;
+}
+export interface AutomaticSupplement {
+  approved: boolean; synthetic_sources_attested: boolean; profile: SupplementProfile;
 }
 export interface BulkJob {
   job_id: string; state: string; created_at: number; elapsed_seconds: number;
@@ -41,7 +51,11 @@ export interface BulkJob {
   runtime: { provider: string; model: string; settings_revision: number } | null;
   missing_tables: string[];
   fingerprint: string | null;
-  issues: { code: string; file?: string; row?: number }[];
+  supplement?: { kind: string; profile: SupplementProfile; tables: Record<string, string>;
+    optional_columns_assumed?: Record<string, string[]>;
+    courses: number; components: number; sections: number; events: number } | null;
+  feasibility?: { status: string; events: number; independent_checker: boolean } | null;
+  issues: { code: string; file?: string; row?: number; draft_id?: string; component_id?: string; field?: string }[];
 }
 export type BulkAction = 'START' | 'PAUSE' | 'RESUME' | 'CANCEL' | 'RETRY';
 export interface DraftReview {
@@ -268,14 +282,21 @@ const uploadZip = (file: File): RequestInit => {
 };
 export const bulk = {
   list: () => json<Omit<BulkJob, 'documents'>[]>('/preparation/bulk'),
-  upload: (file: File, requestId: string) => json<BulkJob>(`/preparation/bulk?request_id=${id(requestId)}`, uploadZip(file)),
+  upload: (files: File[], requestId: string) => {
+    const form = new FormData();
+    files.forEach(file => form.append('file', file));
+    return json<BulkJob>(`/preparation/bulk?request_id=${id(requestId)}`, { method: 'POST', body: form });
+  },
   status: (job: string) => json<BulkJob>(bulkPath(job)),
   control: (job: string, action: BulkAction) => json<BulkJob>(`${bulkPath(job)}/control`, post({ action })),
   tables: (job: string, file: File) => json<BulkJob>(`${bulkPath(job)}/tables`, uploadZip(file)),
   document: (job: string, number: number) => json<DocumentReview>(`${bulkPath(job)}/documents/${number}`),
   review: (job: string, body: { document_number: number; draft_id: string; reason: string; edits: object[]; decision: string }) =>
     json<BulkJob>(`${bulkPath(job)}/review`, post(body)),
-  build: (job: string) => json<BulkJob>(`${bulkPath(job)}/build`, post({})),
+  build: (job: string, automatic?: AutomaticSupplement) => json<BulkJob>(`${bulkPath(job)}/build`, post({ automatic })),
+  supplementary: async (job: string) => (await request(`${bulkPath(job)}/supplementary`)).blob(),
+  previewTable: (job: string, name: string) => json<{ name: string; text: string; truncated: boolean }>(
+    `${bulkPath(job)}/supplementary/${id(name)}`),
   use: (job: string) => json<{ import_id: string; fingerprint: string }>(`${bulkPath(job)}/use`, post({})),
   download: async (job: string) => (await request(`${bulkPath(job)}/dataset`)).blob(),
   templates: async () => (await request('/preparation/bulk/templates')).blob(),
@@ -290,7 +311,8 @@ export const live = {
     json<ProviderConfig>('/settings/config', post({
       expected_revision: revision, local_only, providers, assignments, owner_overrides, secret_updates,
     })),
-  testProvider: (provider: ProviderId) => json<ProviderCheck>(`/settings/providers/${provider}/test`, post({})),
+  testProvider: (provider: ProviderId, syntheticInference = false) => json<ProviderCheck>(`/settings/providers/${id(provider)}/test`,
+    post(syntheticInference ? { synthetic_inference: true, attested_zero_charge: true } : {})),
   ready: async () => {
     try { return await json<{ ready: boolean }>('/ready'); }
     catch (error) { if (error instanceof ApiError && error.code === 'HTTP_503') return { ready: false }; throw error; }
@@ -329,6 +351,8 @@ const datasets = new Map<string, Dataset>();
 let version = '—';
 const requestReasons: Record<string, string> = {
   AUTHENTICATION_REQUIRED: 'Připojte místní přístupový token.',
+  FREE_TIER_UNVERIFIED: 'V Nastavení ověřte nulovou cenu a dostupnost přesného modelu uloženého pro tuto roli.',
+  EXTERNAL_DATA_AUTHORIZATION_REQUIRED: 'Ověření připojení povoluje pouze test s fiktivním obsahem. Pro plánování zvolte místní model.',
   ROLE_FORBIDDEN: 'Tuto akci může provést místní rozhodovatel. V Nastavení použijte jeho přístupový soubor.',
   LOCAL_SIMULATION_GRANT_REQUIRED: 'V části Datasety musí místní rozhodovatel povolit lokální zpracování tohoto hybridního datasetu.',
   SIMULATION_CANDIDATE_STALE: 'Potvrzení vypršelo, bylo odebráno nebo kandidáta nahradil novější import. Nahrajte ZIP znovu.',

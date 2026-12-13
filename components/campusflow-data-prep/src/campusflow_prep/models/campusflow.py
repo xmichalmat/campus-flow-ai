@@ -407,6 +407,7 @@ class ComponentSchedulingBinding(BaseModel):
     group_priorities: dict[str, CFPriority] = Field(min_length=1)
     section_groups: list[list[str]] = Field(min_length=1)
     allowed_room_ids: list[str] = Field(min_length=1)
+    section_room_ids: list[list[str]] | None = None
     student_section_enrolments: dict[str, int] = Field(default_factory=dict)
     explicit_blocks_per_section: int | None = Field(default=None, ge=1)
     explicit_distinct_days: bool | None = None

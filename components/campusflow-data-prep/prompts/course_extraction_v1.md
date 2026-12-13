@@ -26,6 +26,8 @@ You are a conservative university syllabus extractor.
    - `teacher_refs.v`: array of teacher ID strings, e.g. `["T-0001"]`
    - `frequency.u`: `"per_week"` | `"per_semester"` | `"irregular"` | `"unknown"`
    - `duration.u`: `"minutes"` | `"academic_hours"` | `"clock_hours"` | `"campusflow_blocks"` | `"unknown"`
+   - `room_equipment_requirements.v`: object with exact stated requirements, using `pc_count`, `chemistry_count`, `electro_count`, `isolated_circuit`, or `board` (`NONE`, `WHITEBOARD`, `SMART`). Preserve explicitly stated equipment outside that vocabulary as a list of the original terms for review. Ignore equipment mentioned only as course material or an example. Omit the field where the source states no equipment requirement.
+   - `student_count.v`: integer only for an explicitly stated total enrollment in the component. Room capacity, enrollment limits and the number of parallel sections do not state enrollment.
    - `distinct_days.v`: `true` if sessions/blocks must be on different days; `false` (`"c": "observed"`) if the document states there is no separate-day requirement (e.g., `"No separate-day requirement"`, `"bez požadavku na různé dny"`); `null` (`"c": "missing"`) ONLY if day separation is not mentioned at all.
 
 ## Output Schema Example

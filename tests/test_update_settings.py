@@ -1,11 +1,19 @@
 """HTTP settings permissions, optimistic revisions and durable secret lifecycle."""
+from datetime import timedelta
+import json
 from pathlib import Path
 import stat
+
+import httpx
+import pytest
 
 from fastapi.testclient import TestClient
 
 from campusflow.http_backend.api import create_app
-from campusflow.http_backend.storage import private_read, provision
+from campusflow.http_backend.provider_verification import OPENROUTER_MAX_PRICE, utc_now
+from campusflow.http_backend.settings import ProviderTestRequest, Settings, SettingsUpdate
+from campusflow.http_backend.storage import Journal, private_read, provision
+from campusflow.phase6_4.service import Principal
 
 BASE = "http://127.0.0.1:8000"
 P = "/api/v1/settings"
@@ -129,12 +137,11 @@ def test_saved_assignments_bind_to_runtime_and_disabled_ollama_is_not_probed(tmp
         assert stale.value.code == "MODEL_CONFIGURATION_CHANGED"
 
 
-def test_cloud_metadata_uses_fixed_hosts_and_never_qualifies_inference(tmp_path):
-    import httpx
-    from campusflow.http_backend.settings import Settings, SettingsUpdate
-
+@pytest.fixture
+def cloud_settings(tmp_path):
     state = provision(tmp_path / "state")
-    settings = Settings(state, {"default": "qwen3.5:4b"})
+    journal = Journal(state)
+    settings = Settings(state, {"default": "qwen3.5:4b"}, journal=journal, key=private_read(state / "checkpoint.key"))
     providers = settings.view({}).model_dump()["providers"]
     clouds = {
         "openrouter": "openrouter.ai",
@@ -148,8 +155,28 @@ def test_cloud_metadata_uses_fixed_hosts_and_never_qualifies_inference(tmp_path)
     settings.update(SettingsUpdate.model_validate(editable(settings.view({}).model_dump(),
         local_only=False, providers=providers, secret_updates={p: "fixture-credential" for p in clouds})))
 
+    try:
+        yield settings, clouds
+    finally:
+        journal.close()
+
+
+def openrouter_fixture(req, model, *, price="0", quota=10, account=True):
+    pricing = {"prompt": price, "completion": "0", "request": "0"}
+    if req.url.path.endswith("/key"):
+        return httpx.Response(200, json={"data":{"is_free_tier": account,
+                               "free_model_daily_requests":{"remaining":quota}}})
+    if req.url.path.endswith("/endpoints"):
+        return httpx.Response(200, json={"data":{"id":model,"endpoints":[{"tag":"fixture-route","pricing":pricing}]}})
+    return httpx.Response(200, json={"data":[{"id":model,"pricing":pricing}]})
+
+
+def test_cloud_metadata_uses_fixed_hosts_and_never_executes_inference(cloud_settings):
+    settings, clouds = cloud_settings
+    expected = {"openrouter": "ZERO_COST_ELIGIBLE", "cloudflare": "CLOUDFLARE_WORKERS_PLAN_UNVERIFIED",
+                "gemini": "GEMINI_PROJECT_BILLING_UNVERIFIED", "groq": "GROQ_ORGANIZATION_TIER_UNVERIFIED"}
     for provider, host in clouds.items():
-        expected_model = providers[provider]["model"]
+        expected_model = settings.value.providers[provider].model
         calls = []
         def http(req):
             calls.append(req.url.path)
@@ -160,15 +187,85 @@ def test_cloud_metadata_uses_fixed_hosts_and_never_qualifies_inference(tmp_path)
                 return httpx.Response(200, json={"result": [{"name": expected_model}]})
             if provider == "gemini":
                 return httpx.Response(200, json={"name": "models/"+expected_model, "supportedGenerationMethods":["generateContent"]})
-            if req.url.path.endswith("/key"):
-                return httpx.Response(200, json={"data":{"is_free_tier": True,
-                    "free_model_daily_requests":{"remaining":10}}})
-            return httpx.Response(200, json={"data":[{"id":expected_model,"pricing":{"prompt":"0","completion":"0"}}]})
+            if provider == "openrouter":
+                return openrouter_fixture(req, expected_model)
+            return httpx.Response(200, json={"data":[{"id":expected_model}]})
         reply = settings.probe_external(provider, transport=httpx.MockTransport(http))
-        assert reply.status == "METADATA_AVAILABLE_FREE_TIER_UNVERIFIED"
+        assert reply.status == expected[provider]
         assert reply.metadata_checked and not reply.inference_verified and calls
 
     limited = settings.probe_external("groq", transport=httpx.MockTransport(
         lambda _: httpx.Response(429, json={"error":{"message":"provider error body suppressed"}})))
     assert limited.status == "RATE_LIMITED" and not limited.inference_verified
     assert "suppressed" not in limited.model_dump_json()
+
+
+@pytest.mark.parametrize(("wire_status", "expected"), [(401, "AUTHENTICATION_FAILED"), (403, "PERMISSION_DENIED"),
+    (429, "RATE_LIMITED"), (500, "NETWORK_ERROR"), (503, "PROVIDER_OVERLOADED"), (302, "INVALID_RESPONSE")])
+def test_provider_statuses_keep_wire_errors_private(cloud_settings, wire_status, expected):
+    settings, _ = cloud_settings
+    calls = []
+    def respond(request):
+        calls.append(request.url.host)
+        return httpx.Response(wire_status, headers={"Location":"https://example.invalid/"},
+                              json={"error":{"message":"response-body fixture"}})
+    reply = settings.probe_external("gemini", transport=httpx.MockTransport(respond))
+    assert reply.status == expected and not reply.inference_verified
+    assert calls == ["generativelanguage.googleapis.com"]
+    assert "response-body" not in reply.model_dump_json()
+
+
+def test_provider_connection_reservation_and_scope(cloud_settings, monkeypatch):
+    settings, _ = cloud_settings
+    provider = "openrouter"
+    model = settings.value.providers[provider].model
+    decision = Principal("local-decision_maker", "decision_maker")
+    operator = Principal("local-operator", "operator")
+    test = ProviderTestRequest(synthetic_inference=True, attested_zero_charge=True)
+    actual_posts = []
+    def respond(request):
+        if request.method == "GET":
+            return openrouter_fixture(request, model)
+        actual_posts.append(json.loads(request.content))
+        assert request.url.path.endswith("/chat/completions")
+        return httpx.Response(200, json={"model":model, "choices":[{"message":{"content":'{"check":"ok"}'}}],
+                                         "usage":{"cost":0,"total_tokens":11}})
+    transport = httpx.MockTransport(respond)
+    assert settings.probe_external(provider, transport=transport, principal=operator, test=test).status == "SYNTHETIC_PROBE_ATTESTATION_REQUIRED"
+    assert settings.probe_external(provider, transport=transport).status == "ZERO_COST_ELIGIBLE"
+    binding = settings.provider_binding(provider, model)
+    verify = settings.verification
+    assert verify.current(binding)
+    assert not verify.current(binding | {"model":"test/other:free"})
+    other = verify.binding(provider, model, "fixture-ref", "fixture-credential", "different-account")
+    assert not verify.current(other)
+    with monkeypatch.context() as patch:
+        patch.setattr("campusflow.http_backend.provider_verification.utc_now", lambda: utc_now() + timedelta(days=1))
+        assert not verify.current(binding)
+    reply = settings.probe_external(provider, transport=transport, principal=decision, test=test)
+    assert reply.status == "INFERENCE_VERIFIED" and reply.inference_verified and reply.reported_cost_usd == 0
+    assert len(actual_posts) == 1
+    sent = actual_posts[0]
+    assert sent["model"] == model and sent["max_tokens"] <= 32
+    assert sent["provider"] == {"only":["fixture-route"], "order":["fixture-route"],
+                                "allow_fallbacks":False, "max_price":OPENROUTER_MAX_PRICE}
+    assert set(sent) == {"model", "messages", "max_tokens", "reasoning", "provider"}
+    assert settings.probe_external(provider, transport=transport, principal=decision, test=test).status == "SYNTHETIC_PROBE_ALREADY_USED"
+    assert len(actual_posts) == 1
+    settings.verification.journal.put_provider_evidence(provider, {"entry":{},"signature":"not-signed"})
+    assert not verify.current(binding)
+    assert settings.check(provider, {}).status == "FREE_TIER_UNVERIFIED"
+
+
+@pytest.mark.parametrize(("price", "quota", "tier", "status"), [("0.1", 10, True, "OPENROUTER_PRICE_UNVERIFIED"),
+    ("0", 10, False, "OPENROUTER_ACCOUNT_TIER_UNVERIFIED"), ("0", 0, True, "RATE_LIMITED"),
+    ("NaN", 1, True, "OPENROUTER_PRICE_UNVERIFIED")])
+def test_openrouter_cost_and_quota_gates_never_send_post(cloud_settings, price, quota, tier, status):
+    settings, _ = cloud_settings
+    provider = "openrouter"
+    model = settings.value.providers[provider].model
+    def respond(req):
+        assert req.method == "GET"
+        return openrouter_fixture(req, model, price=price, quota=quota, account=tier)
+    assert settings.probe_external(provider, transport=httpx.MockTransport(respond)).status == status
+    assert settings.check(provider, {}).status == "FREE_TIER_UNVERIFIED"

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { bulk, type BulkAction, type BulkJob, type DocumentReview } from '../api/http';
+import { bulk, type BulkAction, type BulkJob, type DocumentReview, type SupplementProfile } from '../api/http';
 import { acceptImport, errorText } from '../store';
 import { Notice, Panel } from './ui';
 
@@ -21,7 +21,25 @@ const ERRORS: Record<string, string> = {
   UNEXPECTED_ARCHIVE_ENTRY: 'Obsah ZIPu neodpovídá účelu nahrávání.',
   ARCHIVE_EXPANSION_LIMIT: 'ZIP po rozbalení překračuje limity.',
   PDF_EXTRACTION_MODEL_UNAVAILABLE: 'V Nastavení ověřte dostupnost modelu pro extrakci PDF.',
+  SYNTHETIC_SUPPLEMENTATION_APPROVAL_REQUIRED: 'Nejdřív povolte syntetické doplnění pro tuto simulaci.',
+  SUPPLEMENT_FACT_REVIEW_REQUIRED: 'Ověřte uvedené zjištění proti zdrojovému PDF a zaznamenejte opravu.',
+  SUPPLEMENT_DURATION_CALENDAR_MISMATCH: 'Délka výuky neodpovídá zvolenému bloku. Upravte profil nebo zkontrolujte jednotky ve zdroji.',
+  SUPPLEMENT_NO_COMPATIBLE_ROOM: 'Pro sekci chybí vhodná místnost. Zkontrolujte kapacitu, vybavení nebo přiložené místnosti.',
+  SUPPLEMENT_METADATA_CLASSIFICATION_CONFLICT: 'Upravená metadata musí zachovat doloženou klasifikaci a údaje o původu.',
+  INVALID_SUPPLEMENT_PROFILE_OR_TABLES: 'Zkontrolujte rozsahy profilu a formát dodaných tabulek. Každá skupina má jednoho vlastníka.',
+  SUPPLEMENT_ENROLLMENT_PROFILE_MISMATCH: 'Profil nemá dost účastníků pro doložené počty studentů nebo paralelních sekcí.',
+  SUPPLEMENT_ONE_TEACHER_REQUIRED: 'Při kontrole záznamu určete jednoho odpovědného vyučujícího.',
+  SUPPLEMENT_UNSUPPORTED_EQUIPMENT_REVIEW: 'Při kontrole převeďte doložený požadavek na podporované vybavení nebo doplňte způsobilé místnosti.',
 };
+const LARGE: SupplementProfile = { seed: 42, students: 1000, groups: 20, owners: 20, rooms: 40, buildings: 4, days: 5, slots: 6, minutes: 75 };
+const SMALL: SupplementProfile = { ...LARGE, students: 36, groups: 3, owners: 3, rooms: 8, buildings: 2 };
+const PROFILE_FIELDS: [keyof SupplementProfile, string, number, number][] = [
+  ['seed', 'Semínko', 0, 2147483647], ['students', 'Studenti', 1, 4000], ['groups', 'Skupiny a vlastníci', 1, 80],
+  ['rooms', 'Místnosti', 1, 200], ['buildings', 'Budovy', 1, 20], ['days', 'Dny', 1, 7],
+  ['slots', 'Bloky za den', 1, 12], ['minutes', 'Minut v bloku', 15, 180],
+];
+const FEASIBILITY: Record<string, string> = { FEASIBLE: 'Řešitelné', INFEASIBLE: 'Prokázaná neřešitelnost', UNKNOWN: 'Řešitelnost zatím nepotvrzená' };
+const TABLE_SOURCE: Record<string, string> = { generated: 'vygenerováno', supplied: 'dodáno uživatelem', derived: 'odvozeno ze zjištění a profilu' };
 const label = (state: string) => LABELS[state] ?? 'Stav není dostupný';
 const isActive = (state: string) => ['RUNNING', 'PAUSE_PENDING', 'BUILDING', 'APPLYING_REVIEW'].includes(state);
 
@@ -42,12 +60,26 @@ export function BulkPanel({ disabled }: { disabled: boolean }) {
   const [reason, setReason] = useState('');
   const [edits, setEdits] = useState('');
   const [decision, setDecision] = useState('approve');
-  const currentUpload = useRef<{ file: File; requestId: string } | null>(null);
+  const [automatic, setAutomatic] = useState(false);
+  const [approved, setApproved] = useState(false);
+  const [syntheticSources, setSyntheticSources] = useState(false);
+  const [profile, setProfile] = useState<SupplementProfile>(SMALL);
+  const [preview, setPreview] = useState<{ name: string; text: string; truncated: boolean } | null>(null);
+  const currentUpload = useRef<{ files: File[]; requestId: string } | null>(null);
   const lastId = useRef<string | null>(null);
 
   const refreshList = () => bulk.list().then(setRecent, () => {});
   useEffect(() => { void refreshList(); }, []);
   const select = (value: BulkJob) => {
+    if (lastId.current !== value.job_id) {
+      setProfile(value.supplement?.profile ?? (value.counts.discovered <= 5 ? SMALL : LARGE));
+      setAutomatic(!!value.supplement);
+      setApproved(false);
+      setSyntheticSources(false);
+      setPreview(null);
+    } else if (!value.supplement || value.fingerprint !== job?.fingerprint) {
+      setPreview(null);
+    }
     lastId.current = value.job_id;
     setJob(value);
   };
@@ -72,12 +104,13 @@ export function BulkPanel({ disabled }: { disabled: boolean }) {
     return () => { disposed = true; clearTimeout(timer); };
   }, [job]);
 
-  const upload = (file: File) => void action(async () => {
-    if (file.size > 16 * 1024 * 1024) throw new Error('ZIP může mít nejvýše 16 MiB.');
+  const upload = (files: File[]) => void action(async () => {
+    if (files.reduce((sum, file) => sum + file.size, 0) > 16 * 1024 * 1024) throw new Error('Vstupní soubory mohou mít dohromady nejvýše 16 MiB.');
     const previous = currentUpload.current;
-    const requestId = previous?.file === file ? previous.requestId : crypto.randomUUID();
-    currentUpload.current = { file, requestId };
-    select(await bulk.upload(file, requestId));
+    const same = previous?.files.length === files.length && files.every((file, i) => previous.files[i] === file);
+    const requestId = same ? previous.requestId : crypto.randomUUID();
+    currentUpload.current = { files, requestId };
+    select(await bulk.upload(files, requestId));
     currentUpload.current = null;
     setReview(null);
     void refreshList();
@@ -89,11 +122,10 @@ export function BulkPanel({ disabled }: { disabled: boolean }) {
   });
 
   return <Panel title="Vytvořit vlastní dataset">
-    <p>Nahrajte ZIP se sylaby PDF. Vnořené složky jsou povolené. Limit je 16 MiB a 256 dokumentů.
-      Dokumenty zpracovává místní model. Plánovací dataset vyžaduje samostatné rozvrhové tabulky.</p>
+    <p>Nahrajte sylaby PDF nebo jeden ZIP. Limit je 16 MiB a 256 dokumentů. Zjištění vyčte místní model.</p>
     <div className="toolbar">
-      <label className="field">ZIP se sylaby<input type="file" accept=".zip,application/zip" disabled={busy || disabled}
-        onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) upload(file); }} /></label>
+      <label className="field">Sylaby PDF nebo ZIP<input type="file" multiple accept=".zip,.pdf,application/zip,application/pdf" disabled={busy || disabled}
+        onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; if (files.length) upload(files); }} /></label>
       {recent.length > 0 && <label className="field">Dřívější úloha<select value={job?.job_id ?? ''}
         onChange={event => { const id = event.target.value; if (id) void action(async () => { select(await bulk.status(id)); setReview(null); }); }}>
         <option value="">Vyberte úlohu</option>
@@ -149,8 +181,30 @@ export function BulkPanel({ disabled }: { disabled: boolean }) {
         </form>}
       </details>}
       <h3>Rozvrhové tabulky</h3>
-      <p>Doplňte oprávněná vlastní data. Syntetické tabulky musí být zřetelně označené. Aplikace sama nevytváří studenty, místnosti ani dostupnost.</p>
-      {job.missing_tables.length > 0 && <p>Chybí {job.missing_tables.join(', ')}.</p>}
+      <label className="check"><input type="checkbox" checked={automatic} onChange={event => { setAutomatic(event.target.checked); setApproved(false); }} />
+        Automaticky doplnit chybějící tabulky pro simulaci
+      </label>
+      {!automatic && job.missing_tables.length > 0 && <p>Chybí {job.missing_tables.join(', ')}.</p>}
+      {automatic && <fieldset>
+        <legend>Profil simulace</legend>
+        <div className="actions">
+          <button type="button" className="btn" onClick={() => setProfile(SMALL)}>Malý profil</button>
+          <button type="button" className="btn" onClick={() => setProfile(LARGE)}>Profil LARGE</button>
+        </div>
+        <div className="toolbar">{PROFILE_FIELDS.map(([key, title, min, max]) => <label className="field" key={key}>{title}
+          <input type="number" min={min} max={max} step={1} value={Number.isFinite(profile[key]) ? profile[key] : ''}
+            onChange={event => { const value = event.target.valueAsNumber;
+              setProfile(previous => ({ ...previous, [key]: value, ...(key === 'groups' ? { owners: value } : {}) })); }} />
+        </label>)}</div>
+        <p>Profil vytváří ukázkové kohorty, zdroje, priority, přestávky a časy přesunů. Vygenerovaná dostupnost je bez omezení.
+          Dodané tabulky zůstávají závazné. Chybějící zjištění ze sylabů doplňte při kontrole.</p>
+        <label className="check"><input type="checkbox" checked={approved} onChange={event => setApproved(event.target.checked)} />
+          Povoluji syntetické doplnění. Vygenerované údaje představují simulaci a nepopisují skutečné univerzitní studenty ani zdroje.
+        </label>
+        <label className="check"><input type="checkbox" checked={syntheticSources} onChange={event => setSyntheticSources(event.target.checked)} />
+          Potvrzuji, že všechny zdrojové sylaby jsou výhradně fiktivní. Při nejasném původu ponechte políčko prázdné.
+        </label>
+      </fieldset>}
       <div className="toolbar">
         <label className="field">ZIP doplňkových tabulek<input type="file" accept=".zip,application/zip"
           disabled={busy || isActive(job.state)}
@@ -159,10 +213,29 @@ export function BulkPanel({ disabled }: { disabled: boolean }) {
       </div>
       {job.issues.length > 0 && <ul>{job.issues.map((issue, index) => <li key={index}>
         {ERRORS[issue.code] ?? issue.code}{issue.file ? ` · ${issue.file}` : ''}{issue.row ? ` · řádek ${issue.row}` : ''}
+        {issue.draft_id ? ` · ${issue.draft_id}` : ''}{issue.component_id ? ` · ${issue.component_id}` : ''}{issue.field ? ` · ${issue.field}` : ''}
       </li>)}</ul>}
+      {job.supplement && <details open>
+        <summary>Přehled 12 tabulek a původ údajů</summary>
+        <p>{job.supplement.courses} předměty · {job.supplement.components} komponent · {job.supplement.sections} paralelek · {job.supplement.events} událostí · {job.supplement.kind}</p>
+        <p>{FEASIBILITY[job.feasibility?.status ?? ''] ?? 'Řešitelnost zatím nepotvrzená'}{job.feasibility?.independent_checker && ' · řešení prošlo nezávislou kontrolou'}</p>
+        {Object.entries(job.supplement.optional_columns_assumed ?? {}).map(([file, fields]) => <p key={file}>
+          {file} · chybějící volitelné sloupce používají prázdné omezení dostupnosti nebo žádné vybavení ({fields.join(', ')}).
+        </p>)}
+        <ul className="rows">{Object.entries(job.supplement.tables).map(([name, source]) => <li key={name}>
+          <button type="button" className="btn" disabled={busy} onClick={() => void action(async () => setPreview(await bulk.previewTable(job.job_id, name)))}>{name}</button>
+          {' '}{TABLE_SOURCE[source] ?? source}
+        </li>)}</ul>
+        {preview && <section><h4>{preview.name}</h4><pre className="wrap">{preview.text}</pre>
+          {preview.truncated && <p>Náhled je omezený. Celou tabulku najdete v ZIPu.</p>}</section>}
+        <button type="button" className="btn" disabled={busy} onClick={() => void action(async () => download('campusflow_supplementary.zip', await bulk.supplementary(job.job_id)))}>Stáhnout 12 rozvrhových tabulek</button>
+      </details>}
       <div className="actions">
-        <button className="btn" disabled={busy || isActive(job.state) || job.missing_tables.length > 0}
-          onClick={() => void action(async () => select(await bulk.build(job.job_id)))}>Vytvořit a ověřit dataset</button>
+        <button className="btn" disabled={busy || isActive(job.state) || !['REVIEW', 'DATASET_READY'].includes(job.state)
+          || (automatic ? !approved || PROFILE_FIELDS.some(([key, , min, max]) => !Number.isInteger(profile[key]) || profile[key] < min || profile[key] > max) : job.missing_tables.length > 0)}
+          onClick={() => void action(async () => select(await bulk.build(job.job_id, automatic ? {
+            approved, synthetic_sources_attested: syntheticSources, profile,
+          } : undefined)))}>Vytvořit a ověřit dataset</button>
         {job.fingerprint && <>
           <button className="btn" disabled={busy} onClick={() => void action(async () => download('campusflow_dataset_v1.zip', await bulk.download(job.job_id)))}>Stáhnout dataset ZIP</button>
           <button className="btn primary" disabled={busy || disabled} onClick={() => void action(async () => acceptImport((await bulk.use(job.job_id)).import_id))}>Použít pro plánování</button>

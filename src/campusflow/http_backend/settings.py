@@ -4,7 +4,6 @@ import os
 import re
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from time import monotonic
 from typing import Annotated, Literal
 from uuid import uuid4
 
@@ -15,6 +14,7 @@ from campusflow.providers.response import ProviderFailure
 from llm_http_templates.renderer import Renderer
 
 from .contracts import Fingerprint, Strict
+from .provider_verification import REMEDIATION, SOURCES, ProviderVerification
 from .storage import fsync_directory, private_directory, private_read, write_once
 
 Provider = Literal["ollama", "openrouter", "cloudflare", "gemini", "groq"]
@@ -87,6 +87,22 @@ class ProviderCheck(Strict):
     missing: list[str] = Field(default_factory=list)
     metadata_checked: bool = False
     inference_verified: bool = False
+    model: str | None = None
+    plan: str | None = None
+    verified_at: str | None = None
+    expires_at: str | None = None
+    sources: list[str] = Field(default_factory=list)
+    next_step: str | None = None
+    remaining_requests: int | None = None
+    synthetic_probe_used: bool = False
+    actual_model: str | None = None
+    total_tokens: int | None = None
+    reported_cost_usd: float | None = None
+
+
+class ProviderTestRequest(Strict):
+    synthetic_inference: bool = False
+    attested_zero_charge: bool = False
 
 
 def write_private_json(path, value):
@@ -105,7 +121,8 @@ def write_private_json(path, value):
 
 
 class Settings:
-    def __init__(self, state, host_models):
+    def __init__(self, state, host_models, *, journal=None, key=None):
+        self.verification = ProviderVerification(journal, key) if journal is not None else None
         self.path = state / "provider-settings.json"
         self.secret_dir = private_directory(state / "provider-secrets")
         try:
@@ -159,33 +176,52 @@ class Settings:
         if provider == "cloudflare" and not profile.account_id:
             missing.append("account_id")
         if missing:
-            return ProviderCheck(status="CREDENTIAL_FIELDS_MISSING", missing=missing)
+            return ProviderCheck(status="CREDENTIAL_FIELDS_MISSING", missing=missing, model=model or profile.model,
+                                 sources=SOURCES[provider], next_step=REMEDIATION[provider])
         if provider == "openrouter" and not (model or profile.model).endswith(":free"):
             return ProviderCheck(status="PAID_ROUTING_BLOCKED")
-        # A stored key never establishes free tier or consent for a remote request.
-        return ProviderCheck(status="FREE_TIER_UNVERIFIED")
+        if self.verification and self.verification.current(self.provider_binding(provider, model or profile.model)):
+            return ProviderCheck(status="EXTERNAL_DATA_AUTHORIZATION_REQUIRED", model=model or profile.model)
+        return ProviderCheck(status="FREE_TIER_UNVERIFIED", model=model or profile.model)
 
-    def probe_external(self, provider, *, transport=None):
-        """Explicit test action performs bounded metadata discovery, never inference."""
-        gate=self.check(provider,{})
-        if gate.status!="FREE_TIER_UNVERIFIED":
+    def provider_binding(self, provider, model):
+        return self.verification.binding(provider, model, self.value.secret_refs.get(provider), self.secret(provider),
+                                         self.value.providers[provider].account_id)
+
+    def probe_external(self, provider, *, transport=None, principal=None, test=None):
+        """Bounded explicit inventory and optional separately approved fixed synthetic probe."""
+        gate = self.check(provider, {})
+        if gate.status not in {"FREE_TIER_UNVERIFIED", "EXTERNAL_DATA_AUTHORIZATION_REQUIRED"}:
             return gate
-        profile=self.value.providers[provider]
-        environment={CREDENTIALS[provider]:self.secret(provider)}
-        if provider=="cloudflare":
-            environment["CLOUDFLARE_ACCOUNT_ID"]=profile.account_id
+        profile = self.value.providers[provider]
+        environment = {CREDENTIALS[provider]: self.secret(provider)}
+        if provider == "cloudflare":
+            environment["CLOUDFLARE_ACCOUNT_ID"] = profile.account_id
+        common = {"model": profile.model, "sources": SOURCES[provider], "next_step": REMEDIATION[provider]}
+        if self.verification is None:
+            return ProviderCheck(status="FREE_TIER_UNVERIFIED", **common)
         try:
-            adapter=FreeAdapter(provider,profile.model,transport=transport,environment=environment)
-            metadata=adapter.inventory(monotonic()+8)
+            adapter = FreeAdapter(provider, profile.model, transport=transport, environment=environment, metadata_only=True)
+            binding = self.provider_binding(provider, profile.model)
+            details = {}
+            if test and test.synthetic_inference:
+                if not test.attested_zero_charge or not principal or principal.role != "decision_maker":
+                    return ProviderCheck(status="SYNTHETIC_PROBE_ATTESTATION_REQUIRED", **common)
+                entry, details = self.verification.test(adapter, binding, principal)
+            else:
+                entry = self.verification.refresh(adapter, binding)
         except ProviderFailure as error:
-            safe={"AUTHENTICATION_FAILED","PERMISSION_DENIED","NETWORK_ERROR","INVALID_RESPONSE",
-                  "MODEL_UNAVAILABLE","RATE_LIMITED","FREE_TIER_UNVERIFIED","MISSING_CONFIGURATION"}
-            return ProviderCheck(status=error.category if error.category in safe else "PROVIDER_UNAVAILABLE",
-                                 metadata_checked=error.http_status is not None)
-        except (ValueError,TypeError,KeyError,AttributeError):
-            return ProviderCheck(status="INVALID_RESPONSE")
-        return ProviderCheck(status="METADATA_AVAILABLE_FREE_TIER_UNVERIFIED",
-                             models=[profile.model] if metadata.get("available") else [],metadata_checked=True)
+            return ProviderCheck(status=error.category, **common, metadata_checked=error.http_status is not None,
+                                 synthetic_probe_used=self.verification.journal.provider_attempt(provider))
+        except (ValueError, TypeError, KeyError, AttributeError):
+            return ProviderCheck(status="INVALID_RESPONSE", **common)
+        evidence = entry["evidence"]
+        return ProviderCheck(status="INFERENCE_VERIFIED" if details else evidence["status"],
+            models=[profile.model] if evidence["available"] else [], **common,
+            metadata_checked=True, inference_verified=bool(details), plan=entry["plan"],
+            verified_at=entry["verified_at"], expires_at=entry["expires_at"] if entry["plan"] else None,
+            remaining_requests=evidence.get("remaining_requests"),
+            synthetic_probe_used=self.verification.journal.provider_attempt(provider), **details)
 
     def update(self, body):
         old = self.value

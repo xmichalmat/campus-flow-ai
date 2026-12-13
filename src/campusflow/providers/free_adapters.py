@@ -20,11 +20,13 @@ def portable_schema(value):
     return result
 
 class FreeAdapter:
-    def __init__(self,provider,model,local_url='http://localhost:11434',transport=None,output_limit=1024,temperature=0.01,*,environment=None):
+    def __init__(self,provider,model,local_url='http://localhost:11434',transport=None,output_limit=1024,temperature=0.01,*,environment=None,metadata_only=False):
         from .free_policy import MODELS
-        if provider!='ollama' and model not in MODELS.get(provider,()): raise ProviderFailure('MODEL_UNAVAILABLE')
+        if provider!='ollama' and not metadata_only and model not in MODELS.get(provider,()): raise ProviderFailure('MODEL_UNAVAILABLE')
+        if metadata_only and (not isinstance(model,str) or not re.fullmatch(r"(?:[A-Za-z0-9][A-Za-z0-9._:/@+-]*|@cf/[A-Za-z0-9._/-]+)",model) or len(model)>160):
+            raise ProviderFailure('MODEL_UNAVAILABLE')
         if not 1<=output_limit<=1024: raise ValueError('output limit exceeds Phase 2 cap')
-        self.provider=provider;self.model=model;self.transport=transport
+        self.provider=provider;self.model=model;self.transport=transport;self.metadata_only=metadata_only
         self.environment=os.environ if environment is None else dict(environment)
         self.output_limit=output_limit;self.temperature=temperature;self.thinking_supported=False;self.native_schema=False
         if provider=='ollama':
@@ -66,10 +68,11 @@ class FreeAdapter:
                         raw=bytearray()
                         async for block in response.aiter_bytes(chunk_size=65536):
                             raw.extend(block)
-                            if len(raw)>1_000_000:
+                            if len(raw)>4_000_000:
                                 raise ProviderFailure('INVALID_RESPONSE',status)
                 if status>=400:
-                    category={401:'AUTHENTICATION_FAILED',403:'PERMISSION_DENIED',404:'MODEL_UNAVAILABLE',429:'RATE_LIMITED',402:'PERMISSION_DENIED'}.get(status,'NETWORK_ERROR' if status>=500 else 'INVALID_RESPONSE')
+                    category={401:'AUTHENTICATION_FAILED',403:'PERMISSION_DENIED',404:'MODEL_UNAVAILABLE',429:'RATE_LIMITED',
+                              402:'PERMISSION_DENIED',503:'PROVIDER_OVERLOADED'}.get(status,'NETWORK_ERROR' if status>=500 else 'INVALID_RESPONSE')
                     from campusflow.security import redact
                     diagnostic=None
                     try:
@@ -88,7 +91,8 @@ class FreeAdapter:
                     except (ValueError,KeyError): pass
                 return data,status,safe
         try: return asyncio.run(perform())
-        except (httpx.HTTPError,TimeoutError) as exc: raise ProviderFailure('NETWORK_ERROR') from exc
+        except (httpx.TimeoutException,TimeoutError) as exc: raise ProviderFailure('TIMEOUT') from exc
+        except httpx.HTTPError as exc: raise ProviderFailure('NETWORK_ERROR') from exc
 
     def inventory(self,deadline):
         if self.provider=='ollama':
@@ -134,6 +138,8 @@ class FreeAdapter:
         return evidence
 
     def generate(self,context,schema,deadline,retry=0):
+        if self.metadata_only:
+            raise ProviderFailure('PERMISSION_DENIED')
         from datetime import datetime,timezone
         from llm_http_templates import Renderer,HTTPClient
         from .free_policy import PLANS

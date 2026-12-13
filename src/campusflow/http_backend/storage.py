@@ -88,6 +88,13 @@ class Journal:
                 db.executescript("""
                     PRAGMA journal_mode=WAL;
                     CREATE TABLE IF NOT EXISTS imports (id TEXT PRIMARY KEY, body TEXT NOT NULL);
+                    CREATE TABLE IF NOT EXISTS provider_evidence (
+                        provider TEXT PRIMARY KEY, envelope TEXT NOT NULL
+                    );
+                    CREATE TABLE IF NOT EXISTS provider_probes (
+                        provider TEXT PRIMARY KEY, model TEXT NOT NULL, actor TEXT NOT NULL,
+                        started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, outcome TEXT NOT NULL
+                    );
                     CREATE TABLE IF NOT EXISTS simulation_receipts (
                         import_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, envelope TEXT NOT NULL
                     );
@@ -208,3 +215,29 @@ class Journal:
             else:
                 db.execute("INSERT INTO simulation_receipts VALUES (?,?,?)",
                            (claims["import_id"], claims["candidate"]["fingerprint"], packed))
+
+    def provider_evidence(self, provider):
+        with self.db() as db:
+            row = db.execute("SELECT envelope FROM provider_evidence WHERE provider=?", (provider,)).fetchone()
+        return json.loads(row["envelope"]) if row else None
+
+    def put_provider_evidence(self, provider, value):
+        with self.db() as db:
+            if value is None:
+                db.execute("DELETE FROM provider_evidence WHERE provider=?", (provider,))
+            else:
+                db.execute("INSERT OR REPLACE INTO provider_evidence VALUES (?,?)", (provider, json.dumps(value)))
+
+    def provider_attempt(self, provider):
+        with self.db() as db:
+            return db.execute("SELECT 1 FROM provider_probes WHERE provider=?", (provider,)).fetchone() is not None
+
+    def reserve_provider_attempt(self, provider, model, actor):
+        with self.db() as db:
+            changed = db.execute("""INSERT OR IGNORE INTO provider_probes(provider, model, actor, outcome)
+                SELECT ?, ?, ?, 'RESERVED' WHERE (SELECT COUNT(*) FROM provider_probes)<4""", (provider, model, actor))
+            return changed.rowcount == 1
+
+    def finish_provider_attempt(self, provider, outcome):
+        with self.db() as db:
+            db.execute("UPDATE provider_probes SET outcome=? WHERE provider=?", (outcome, provider))

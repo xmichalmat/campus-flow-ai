@@ -361,7 +361,8 @@ def _cmd_bulk_review(args: argparse.Namespace) -> int:
 
 def _cmd_bulk_build(args: argparse.Namespace) -> int:
     from campusflow_prep.bulk import build_package
-    result = build_package(Path(args.runs_dir), Path(args.records), Path(args.tables), Path(args.output))
+    result = build_package(Path(args.runs_dir), Path(args.records), Path(args.tables) if args.tables else None,
+                           Path(args.output), Path(args.auto_profile) if args.auto_profile else None)
     _print_json(result)
     return 0 if result["status"] == "ACCEPTED" else 1
 
@@ -541,7 +542,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_bulk_build = sub.add_parser("bulk-build", help="Build and validate a dataset from selected bulk-job runs.")
     p_bulk_build.add_argument("--records", required=True)
-    p_bulk_build.add_argument("--tables", required=True)
+    p_bulk_build.add_argument("--tables", help="Directory with full manual or partial authoritative tables.")
+    p_bulk_build.add_argument("--auto-profile", help="Privacy-scoped JSON with approval, source provenance and simulation profile.")
     p_bulk_build.add_argument("--output", required=True)
     p_bulk_build.set_defaults(func=_cmd_bulk_build)
 

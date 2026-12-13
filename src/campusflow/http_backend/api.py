@@ -8,6 +8,7 @@ from pathlib import Path
 import tempfile
 from time import monotonic
 from typing import Annotated
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from fastapi import APIRouter, FastAPI, Query, Request, Response, Security
 from fastapi.exceptions import RequestValidationError
@@ -20,8 +21,8 @@ from campusflow.phase6_4.service import Principal
 from campusflow.phase6_8.engine import POLICY
 from campusflow.phase6_8.service import VERSION, NOTICE
 
-from .bulk import Bulk, BulkControl, BulkReview
-from .bulk_archive import BulkArchiveError
+from .bulk import Bulk, BulkBuild, BulkControl, BulkReview
+from .bulk_archive import MAX_DOCUMENTS, BulkArchiveError
 from .contracts import (
     Approve, Capabilities, Case, Command, DatasetDetail, DatasetSummary, Decision, Error, EventPage, Fingerprint,
     Health, Id, ImportResult, Job, ModelSettings, Preview, Readiness, RequestId, ResultView, RunCreate, RunView, Schedule,
@@ -29,7 +30,7 @@ from .contracts import (
 )
 from .preparation import Preparation, PreparationJob, PreparationRequest
 from .manager import APIError, MAX_UPLOAD, Manager
-from .settings import Provider, ProviderCheck, SettingsError, SettingsUpdate, SettingsView
+from .settings import Provider, ProviderCheck, ProviderTestRequest, SettingsError, SettingsUpdate, SettingsView
 from .storage import ROLES, private_read
 
 PAGE = 100
@@ -422,9 +423,9 @@ def create_app(state, *, port=8000, origins=("http://127.0.0.1:5173","http://loc
         return manager(req).update_provider_settings(body)
 
     @protected.post("/settings/providers/{provider}/test",response_model=ProviderCheck)
-    def test_provider(req: Request, provider: Provider):
-        actor(req,"decision_maker")
-        return manager(req).check_provider(provider)
+    def test_provider(req: Request, provider: Provider, body: ProviderTestRequest | None = None):
+        principal = actor(req, "decision_maker")
+        return manager(req).check_provider(provider, principal, body)
 
     def preparation_service(req):
         actor(req,*writers)
@@ -461,22 +462,42 @@ def create_app(state, *, port=8000, origins=("http://127.0.0.1:5173","http://loc
             raise APIError(503,"PREPARATION_CLI_UNAVAILABLE")
         return service,identity.actor
 
-    async def receive_zip(req, callback):
+    async def receive_zip(req, callback, *, allow_pdfs=False):
         from starlette.exceptions import HTTPException
         if not req.headers.get("content-type","").lower().startswith("multipart/form-data;"):
             raise APIError(422,"ZIP_MULTIPART_REQUIRED")
         try:
-            async with req.form(max_files=1,max_fields=0,max_part_size=MAX_UPLOAD) as form:
-                files=form.getlist("file")
-                if len(files)!=1 or not isinstance(files[0],UploadFile):
-                    raise APIError(422,"ZIP_MULTIPART_REQUIRED")
+            async with req.form(max_files=MAX_DOCUMENTS if allow_pdfs else 1, max_fields=0, max_part_size=MAX_UPLOAD) as form:
+                files = form.getlist("file")
+                if not files or len(files) != len(form.multi_items()) or not all(isinstance(item, UploadFile) for item in files):
+                    raise APIError(422, "ZIP_MULTIPART_REQUIRED")
+                names = [item.filename or "" for item in files]
+                pdfs = allow_pdfs and all(name.lower().endswith(".pdf") for name in names)
+                if pdfs and any("/" in name or chr(92) in name or chr(0) in name for name in names):
+                    raise APIError(422, "UNSAFE_ARCHIVE_PATH")
+                if not pdfs and len(files) != 1:
+                    raise APIError(422, "ZIP_MULTIPART_REQUIRED")
                 with tempfile.NamedTemporaryFile(dir=manager(req).state,suffix=".zip") as archive:
-                    count=0
-                    while chunk:=await files[0].read(64*1024):
-                        count+=len(chunk)
-                        if count>MAX_UPLOAD:
-                            raise APIError(413,"DATASET_TOO_LARGE")
-                        archive.write(chunk)
+                    count = 0
+                    async def copy(source, output):
+                        nonlocal count
+                        while chunk := await source.read(64 * 1024):
+                            count += len(chunk)
+                            if count > MAX_UPLOAD:
+                                raise APIError(413, "DATASET_TOO_LARGE")
+                            output.write(chunk)
+                    if pdfs:
+                        if len({name.casefold() for name in names}) != len(names):
+                            raise APIError(422, "ARCHIVE_PATH_COLLISION")
+                        with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundled:
+                            from zipfile import ZipInfo
+                            for item, name in zip(files, names, strict=True):
+                                info = ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+                                info.compress_type = ZIP_DEFLATED
+                                with bundled.open(info, "w") as entry:
+                                    await copy(item, entry)
+                    else:
+                        await copy(files[0], archive)
                     archive.flush()
                     return callback(Path(archive.name))
         except HTTPException:
@@ -487,7 +508,7 @@ def create_app(state, *, port=8000, origins=("http://127.0.0.1:5173","http://loc
     @protected.post("/preparation/bulk",status_code=201)
     async def bulk_upload(req: Request, request_id: RequestId):
         service,owner=bulk_service(req)
-        return await receive_zip(req,lambda file:service.create(owner,request_id,file).public())
+        return await receive_zip(req, lambda file: service.create(owner, request_id, file).public(), allow_pdfs=True)
 
     @protected.get("/preparation/bulk")
     def bulk_list(req: Request):
@@ -549,11 +570,23 @@ def create_app(state, *, port=8000, origins=("http://127.0.0.1:5173","http://loc
         return job.public()
 
     @protected.post("/preparation/bulk/{job_id}/build")
-    async def bulk_build(req: Request, job_id: Id):
+    async def bulk_build(req: Request, job_id: Id, body: BulkBuild | None = None):
         service,owner=bulk_service(req)
         job=service.get(owner,job_id)
-        await service.build(job)
+        await service.build(job, body.automatic if body else None)
         return job.public()
+
+    @protected.get("/preparation/bulk/{job_id}/supplementary")
+    def bulk_supplement_download(req: Request, job_id: Id):
+        service, owner = bulk_service(req)
+        job = service.get(owner, job_id)
+        return FileResponse(service.supplementary_artifact(job), media_type="application/zip",
+                            filename="campusflow_supplementary.zip", headers={"X-Content-SHA256": job.table_sha256})
+
+    @protected.get("/preparation/bulk/{job_id}/supplementary/{name}")
+    def bulk_supplement_preview(req: Request, job_id: Id, name: str):
+        service, owner = bulk_service(req)
+        return service.table_preview(service.get(owner, job_id), name)
 
     @protected.get("/preparation/bulk/{job_id}/dataset")
     def bulk_dataset(req: Request, job_id: Id):

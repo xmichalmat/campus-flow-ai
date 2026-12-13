@@ -52,6 +52,9 @@ class BulkJob(Strict):
     import_id: str | None = None
     fingerprint: str | None = None
     archive_hash: str | None = None
+    table_sha256: str | None = None
+    supplement: dict | None = None
+    feasibility: dict | None = None
     issues: list[dict] = Field(default_factory=list)
     started_at: float | None = None
     elapsed_seconds: float = 0.0
@@ -69,6 +72,16 @@ class BulkJob(Strict):
             "duplicates": states.count("DUPLICATE"),
         }
         return data
+
+
+class AutomaticSupplement(Strict):
+    approved: bool
+    synthetic_sources_attested: bool = False
+    profile: Annotated[dict[str, int], Field(max_length=9)]
+
+
+class BulkBuild(Strict):
+    automatic: AutomaticSupplement | None = None
 
 
 class BulkControl(Strict):
@@ -167,13 +180,18 @@ class Bulk:
     def model_binding(self):
         runtime = self.manager.preparation_runtime()
         root = self.preparation.root
+        parser = root / "src/campusflow_prep"
         files = [root/"pyproject.toml", root/"config/default.yaml",
-                 *sorted((root/"prompts").glob("*.md")), *sorted((root/"schemas").glob("*.json"))]
-        runtime["resources_sha256"] = sha256(b"".join(p.read_bytes() for p in files)).hexdigest()
+                 *sorted((root/"prompts").glob("*.md")), *sorted((root/"schemas").glob("*.json")),
+                 *sorted(path for directory in ("extractors", "pipeline", "models", "llm")
+                         for path in (parser/directory).glob("*.py"))]
+        resources = {str(path.relative_to(root)): sha256(path.read_bytes()).hexdigest() for path in files}
+        runtime["resources_sha256"] = sha256(json.dumps(resources, sort_keys=True).encode()).hexdigest()
         return runtime
 
     def invalidate(self, job):
         job.output_generation = job.import_id = job.fingerprint = job.archive_hash = None
+        job.table_sha256 = job.supplement = job.feasibility = None
         job.issues = []
 
     def store_tables(self, job, path):
@@ -359,9 +377,11 @@ class Bulk:
             job.state=previous
             self.save(job)
 
-    async def build(self, job):
+    async def build(self, job, automatic=None):
         self.require_idle_job(job)
-        if job.missing_tables or job.table_generation is None:
+        if automatic is not None and not automatic.approved:
+            raise APIError(422, "SYNTHETIC_SUPPLEMENTATION_APPROVAL_REQUIRED")
+        if automatic is None and (job.missing_tables or job.table_generation is None):
             raise APIError(422,"MISSING_SUPPLEMENTARY_TABLES")
         if not any(d.state in {"ACCEPTED","REVIEW"} for d in job.documents) or any(
                 d.state not in {"ACCEPTED","REVIEW","DUPLICATE"} for d in job.documents):
@@ -375,10 +395,15 @@ class Bulk:
                 request=Path(staging)/"records.json"
                 request.write_text(json.dumps([{"run_id":doc.run,"sha256":doc.sha256} for doc in job.documents if doc.run]))
                 output=Path(staging)/"output"
-                reply=await self.preparation.invoke(root, [
-                    "--runs-dir",str(root/"runs"),"bulk-build","--records",str(request),
-                    "--tables",str(root/job.table_generation),"--output",str(output),
-                ],120,allow_rejected=True)
+                arguments = ["--runs-dir", str(root/"runs"), "bulk-build", "--records", str(request),
+                             "--output", str(output)]
+                if job.table_generation is not None:
+                    arguments += ["--tables", str(root/job.table_generation)]
+                if automatic is not None:
+                    profile = Path(staging)/"profile.json"
+                    profile.write_text(automatic.model_dump_json())
+                    arguments += ["--auto-profile", str(profile)]
+                reply = await self.preparation.invoke(root, arguments, 120, allow_rejected=True)
                 if reply.get("status")!="ACCEPTED":
                     job.issues=reply.get("issues",[])[:100]
                     return
@@ -392,8 +417,17 @@ class Bulk:
                 if accepted["import_status"]!="ACCEPTED":
                     job.issues=accepted["issues"][:100]
                     return
+                if automatic is not None:
+                    table_zip = output/"campusflow_supplementary.zip"
+                    if (not table_zip.is_file() or table_zip.is_symlink() or table_zip.stat().st_size>16*1024*1024
+                            or sha256(table_zip.read_bytes()).hexdigest() != reply.get("table_sha256")
+                            or not reply.get("supplement") or not reply.get("feasibility")):
+                        raise APIError(422, "GENERATED_TABLES_UNVERIFIED")
                 name=uuid4().hex
                 output.rename(root/name)
+                job.table_sha256 = reply.get("table_sha256")
+                job.supplement = reply.get("supplement")
+                job.feasibility = reply.get("feasibility")
                 job.output_generation=name
                 job.fingerprint=accepted["fingerprint"]
                 job.import_id=accepted["import_id"]
@@ -420,3 +454,19 @@ class Bulk:
         if not p.is_file() or p.is_symlink() or sha256(p.read_bytes()).hexdigest()!=job.archive_hash:
             raise APIError(409,"GENERATED_DATASET_CHECKSUM_MISMATCH")
         return p
+
+    def supplementary_artifact(self, job):
+        location = self.artifact(job).parent / "campusflow_supplementary.zip"
+        if (job.table_sha256 is None or not location.is_file() or location.is_symlink()
+                or sha256(location.read_bytes()).hexdigest() != job.table_sha256):
+            raise APIError(409, "GENERATED_TABLES_UNAVAILABLE")
+        return location
+
+    def table_preview(self, job, name):
+        from zipfile import ZipFile
+        if name not in TABLES:
+            raise APIError(404, "PREPARATION_TABLE_NOT_FOUND")
+        with ZipFile(self.supplementary_artifact(job)) as archive, archive.open(name) as stream:
+            prefix = stream.read(16385)
+        truncated = len(prefix) > 16384
+        return {"name": name, "text": prefix[:16384].decode("utf-8", errors="replace"), "truncated": truncated}

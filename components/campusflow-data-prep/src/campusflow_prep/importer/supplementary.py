@@ -850,6 +850,7 @@ def load_supplementary_context(
                     group_priorities=prios,
                     section_groups=sec_groups,
                     allowed_room_ids=allowed_rooms,
+                    section_room_ids=[rids for _, _, rids in sec_rows],
                     explicit_blocks_per_section=exp_blocks,
                     explicit_distinct_days=exp_distinct,
                 )
