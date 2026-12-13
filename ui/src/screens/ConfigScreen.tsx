@@ -2,6 +2,7 @@
 import { Play } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
+import { live } from '../api/http';
 import { ApiError, type GateState, type Issue, type Mode, type Planner, type RunConfig } from '../api/types';
 import { Badge, Dev, Dl, Notice, Panel } from '../components/ui';
 import { label, t } from '../i18n';
@@ -20,7 +21,32 @@ export function ConfigScreen() {
   const tx = t.config;
   const ds = s.dataset;
   const caps = s.caps;
-  const [mode, setMode] = useState<Mode | null>(s.draft?.mode ?? null);
+  const defaultMode: Mode | null = useMemo(() => {
+    if (s.draft?.mode) return s.draft.mode;
+    if (!ds || !caps) return null;
+    const hasLocks = !!ds.existing_schedule?.assignments.some(a => a.locked);
+    if (hasLocks && caps.modes.includes('replan') && ds.existing_schedule) return 'replan';
+    if (!hasLocks && caps.modes.includes('fresh')) return 'fresh';
+    if (ds.existing_schedule && caps.modes.includes('replan')) return 'replan';
+    return caps.modes[0] ?? null;
+  }, [s.draft?.mode, ds?.snapshot_id, caps]);
+
+  const [mode, setMode] = useState<Mode | null>(defaultMode);
+  const [liveModel, setLiveModel] = useState<{ model: string; ready: boolean } | null>(null);
+
+  useEffect(() => {
+    setMode(current => current ?? defaultMode);
+  }, [defaultMode]);
+
+  useEffect(() => {
+    if (!caps || caps.mock) return;
+    let active = true;
+    live.models().then(
+      m => active && setLiveModel({ model: m.assignments.default ?? '—', ready: m.ready }),
+      () => {},
+    );
+    return () => { active = false; };
+  }, [caps]);
   const [planner, setPlanner] = useState<Planner | null>(caps?.planners[0] ?? null);
   const [budget, setBudget] = useState(String(caps?.time_budget_s?.default ?? ''));
   const [penalize, setPenalize] = useState(true);
@@ -201,7 +227,6 @@ export function ConfigScreen() {
   return (
     <div className="page">
       <h1>{tx.title}</h1>
-      {caps.runtimeNotice && <Notice>{caps.runtimeNotice}</Notice>}
       {s.draft?.parent_run_id && (
         <Notice>
           {tx.followUp.run}
@@ -216,170 +241,154 @@ export function ConfigScreen() {
           {tx.followUp.end}
         </Notice>
       )}
-      <div className="split">
-        <Panel title={tx.configTitle}>
-          <fieldset>
-            <legend>{tx.mode}</legend>
-            {MODES.map(m => {
-              const off = !caps.modes.includes(m.mode) ? tx.modeNotOffered : m.needsExisting && !ds.existing_schedule ? tx.noExistingSchedule : null;
-              return (
-                <label key={m.mode} className={`option ${off ? 'off' : ''}`}>
-                  <input type="radio" name="mode" value={m.mode} checked={mode === m.mode} disabled={!!off} onChange={() => selectMode(m.mode)} />
-                  <span>
-                    <strong>{label('mode', m.mode)}</strong>
-                    <span className="help">{tx.modeHelp[m.mode]}</span>
-                    {off && <span className="help">{tx.unavailable(off)}</span>}
-                  </span>
-                </label>
-              );
-            })}
-          </fieldset>
 
-          {planning && (
+      <Panel
+        title="Připraveno k plánování"
+        actions={<a className="btn" href="#/settings">Změnit model</a>}
+      >
+        <Dl
+          items={[
+            [tx.dataset, `${ds.name} (${ds.counts.events} událostí, ${ds.counts.rooms} učeben, ${ds.counts.teachers} vyučujících)`],
+            ...(!caps.mock && liveModel ? [['Aktivní místní model (Ollama)', <><span className="mono">{liveModel.model}</span>{' '}<Badge tone={liveModel.ready ? 'ok' : 'warn'}>{liveModel.ready ? 'Připraveno' : 'Nedostupný'}</Badge></>] as [string, React.ReactNode]] : []),
+            [tx.mode, mode ? label('mode', mode) : tx.modeNotSelected],
+            ['Stav připravenosti', mode ? <Badge tone={check?.g6 === 'PASSED' ? 'ok' : check?.g6 === 'FAILED' ? 'danger' : 'neutral'}>{check?.g6 === 'PASSED' ? 'Připraveno ke spuštění' : label('gateState', checking ? 'RUNNING' : (check?.g6 ?? 'RUNNING'))}</Badge> : label('gateState', 'NOT_EVALUATED')],
+          ]}
+        />
+        <div aria-live="polite">
+          {check && check.blocking.length > 0 && (
             <>
-              <fieldset>
-                <legend>{tx.planner}</legend>
-                {caps.planners.length === 0 ? (
-                  <p className="error">{tx.blockedReason.noPlanner}</p>
-                ) : (
-                  caps.planners.map(p => (
-                    <label key={p} className="check">
-                      <input type="radio" name="planner" checked={planner === p} onChange={() => selectPlanner(p)} /> {label('planner', p)}
-                    </label>
-                  ))
-                )}
-              </fieldset>
-
-              {caps.method_profiles && caps.method_profiles.length > 0 && (
-                <fieldset>
-                  <legend>{tx.methodProfile}</legend>
-                  {caps.method_profiles.map(mp => (
-                    <label key={mp.id} className={`option ${mp.supported ? '' : 'off'}`}>
-                      <input
-                        type="radio"
-                        name="method-profile"
-                        value={mp.id}
-                        disabled={!mp.supported}
-                        checked={methodProfile === mp.id}
-                        onChange={() => {
-                          setMethodProfile(mp.id);
-                          if (mp.id === 'centralized-cpsat-demo') setPlanner('centralized');
-                          else setPlanner('multiagent');
-                        }}
-                      />
-                      <span>
-                        <strong>{mp.label}</strong>
-                        {!mp.supported && mp.reason && <span className="help">{tx.unavailable(mp.reason)}</span>}
-                      </span>
-                    </label>
-                  ))}
-                  {methodProfile === 'multiagent-llm-demo' && (
-                    <p className="help">
-                      Použije demo konfiguraci provideru a teploty z Nastavení (<a href="#/settings">{tx.settingsLink}</a>). Nevolá žádné skutečné LLM.
-                    </p>
-                  )}
-                </fieldset>
-              )}
-
-              {lim && (
-                <div className="field">
-                  <label htmlFor="budget">{tx.budgetLabel}</label>
-                  <input id="budget" name="time-budget" type="number" inputMode="numeric" min={lim.min} max={lim.max} value={budget} onChange={e => setBudget(e.target.value)} aria-invalid={!!budgetError} aria-describedby="budget-help" autoComplete="off" />
-                  <p id="budget-help" className={budgetError ? 'error' : 'help'}>{budgetError ?? tx.budgetHelp}</p>
-                </div>
-              )}
-
-              <div className="toolbar">
-                {caps.supports_seed && (
-                  <div className="field">
-                    <label htmlFor="cfg-seed">{tx.seedLabel}</label>
-                    <input id="cfg-seed" type="number" inputMode="numeric" min={0} value={seedText} onChange={e => setSeedText(e.target.value)} aria-invalid={!!seedError} autoComplete="off" />
-                    <p className={seedError ? 'error' : 'help'}>{seedError ?? tx.seedHelp}</p>
-                  </div>
-                )}
-                {caps.supports_conflict_limit && (
-                  <div className="field">
-                    <label htmlFor="cfg-limit">{tx.conflictLimitLabel}</label>
-                    <input id="cfg-limit" type="number" inputMode="numeric" min={1} max={20} value={conflictLimitText} onChange={e => setConflictLimitText(e.target.value)} aria-invalid={!!limitError} autoComplete="off" />
-                    {limitError && <p className="error">{limitError}</p>}
-                  </div>
-                )}
-              </div>
-
-              {mode === 'replan' && caps.penalize_changes && (
-                <label className="check">
-                  <input type="checkbox" checked={penalize} onChange={e => setPenalize(e.target.checked)} /> {tx.penalizeChanges}
-                </label>
-              )}
-
-              {caps.soft_weight_controls && caps.soft_weight_controls.length > 0 && (
-                <fieldset>
-                  <legend>{tx.softObjectivesLegend}</legend>
-                  {caps.soft_weight_controls.map(sw => (
-                    <label key={sw.id} className={`option ${sw.supported ? '' : 'off'}`}>
-                      <input type="checkbox" disabled={!sw.supported} checked={false} readOnly />
-                      <span>
-                        <strong>{sw.label}</strong>
-                        {!sw.supported && sw.reason && <span className="help">{tx.unavailable(sw.reason)}</span>}
-                      </span>
-                    </label>
-                  ))}
-                </fieldset>
-              )}
-
-              {caps.mock && caps.demo_run_scenarios && (
-                <fieldset className="mock-box">
-                  <legend><Badge tone="warn">{t.app.mockBadge}</Badge> {tx.demoScenario}</legend>
-                  {caps.demo_run_scenarios.map(sc => (
-                    <label key={sc.id} className="option">
-                      <input type="radio" name="demo-run-scenario" value={sc.id} checked={demoScenario === sc.id} onChange={() => setDemoScenario(sc.id)} />
-                      <span>
-                        <strong>{sc.label}</strong>
-                        <span className="help">{sc.description}</span>
-                      </span>
-                    </label>
-                  ))}
-                </fieldset>
-              )}
+              <Notice tone="danger">{tx.cannotStart}</Notice>
+              <IssueTable issues={check.blocking} />
             </>
           )}
-          <Dev items={[[tx.mode, <span className="mono">{caps.modes.join(', ')}</span>]]} />
-        </Panel>
+          {error && <Notice tone="danger">{error}</Notice>}
+        </div>
+        <div className="actions">
+          <button type="button" className="btn primary" aria-disabled={blocked} aria-describedby="start-why" onClick={start}>
+            <Play size={16} weight="fill" aria-hidden /> {starting ? tx.starting : tx.startRun}
+          </button>
+          <span id="start-why" className="help" role="status">{why}</span>
+        </div>
+        {caps.runtimeNotice && <p className="small muted">{caps.runtimeNotice}</p>}
+      </Panel>
 
-        <Panel title={tx.summaryTitle}>
-          <Dl
-            items={[
-              [tx.dataset, tx.datasetRevision(ds.name, ds.revision)],
-              [tx.snapshot, <span className="mono">{ds.snapshot_id}</span>],
-              [tx.manifestHash, <span className="mono wrap">{ds.manifest_hash}</span>],
-              [tx.mode, mode ? label('mode', mode) : tx.modeNotSelected],
-              [tx.planner, planning ? label('planner', planner) : tx.notUsed],
-              [tx.methodProfileSummary, planning && config?.method_profile ? config.method_profile : tx.notUsed],
-              [tx.budget, !planning || !lim ? tx.notUsed : budgetError ? tx.budgetInvalid : tx.seconds(budgetNum)],
-              [tx.seedSummary, config?.seed != null ? String(config.seed) : tx.notUsed],
-              [tx.conflictLimitSummary, config?.max_conflict_attempts != null ? String(config.max_conflict_attempts) : tx.notUsed],
-              [tx.penalization, config?.penalize_changes == null ? tx.notUsed : config.penalize_changes ? tx.yes : tx.no],
-              ...(caps.mock && planning ? ([[tx.demoScenarioSummary, demoScenario]] as [string, string][]) : []),
-              [tx.gateG6, mode ? <Badge tone={check?.g6 === 'PASSED' ? 'ok' : check?.g6 === 'FAILED' ? 'danger' : 'neutral'}>{label('gateState', checking ? 'RUNNING' : (check?.g6 ?? 'RUNNING'))}</Badge> : label('gateState', 'NOT_EVALUATED')],
-            ]}
-          />
-          <div aria-live="polite">
-            {check && check.blocking.length > 0 && (
+      <Panel title="Pokročilé nastavení běhu">
+        <details>
+          <summary>Režim plánování, časový limit a technické parametry</summary>
+          <div style={{ display: 'grid', gap: 16, marginTop: 12 }}>
+            <fieldset>
+              <legend>{tx.mode}</legend>
+              {MODES.map(m => {
+                const off = !caps.modes.includes(m.mode) ? tx.modeNotOffered : m.needsExisting && !ds.existing_schedule ? tx.noExistingSchedule : null;
+                return (
+                  <label key={m.mode} className={`option ${off ? 'off' : ''}`}>
+                    <input type="radio" name="mode" value={m.mode} checked={mode === m.mode} disabled={!!off} onChange={() => selectMode(m.mode)} />
+                    <span>
+                      <strong>{label('mode', m.mode)}</strong>
+                      <span className="help">{tx.modeHelp[m.mode]}</span>
+                      {off && <span className="help">{tx.unavailable(off)}</span>}
+                    </span>
+                  </label>
+                );
+              })}
+            </fieldset>
+
+            {planning && (
               <>
-                <Notice tone="danger">{tx.cannotStart}</Notice>
-                <IssueTable issues={check.blocking} />
+                {caps.planners.length > 1 && (
+                  <fieldset>
+                    <legend>{tx.planner}</legend>
+                    {caps.planners.map(p => (
+                      <label key={p} className="check">
+                        <input type="radio" name="planner" checked={planner === p} onChange={() => selectPlanner(p)} /> {label('planner', p)}
+                      </label>
+                    ))}
+                  </fieldset>
+                )}
+
+                {caps.method_profiles && caps.method_profiles.length > 0 && (
+                  <fieldset>
+                    <legend>{tx.methodProfile}</legend>
+                    {caps.method_profiles.map(mp => (
+                      <label key={mp.id} className={`option ${mp.supported ? '' : 'off'}`}>
+                        <input
+                          type="radio"
+                          name="method-profile"
+                          value={mp.id}
+                          disabled={!mp.supported}
+                          checked={methodProfile === mp.id}
+                          onChange={() => {
+                            setMethodProfile(mp.id);
+                            if (mp.id === 'centralized-cpsat-demo') setPlanner('centralized');
+                            else setPlanner('multiagent');
+                          }}
+                        />
+                        <span>
+                          <strong>{mp.label}</strong>
+                          {!mp.supported && mp.reason && <span className="help">{tx.unavailable(mp.reason)}</span>}
+                        </span>
+                      </label>
+                    ))}
+                  </fieldset>
+                )}
+
+                {lim && (
+                  <div className="field">
+                    <label htmlFor="budget">{tx.budgetLabel}</label>
+                    <input id="budget" name="time-budget" type="number" inputMode="numeric" min={lim.min} max={lim.max} value={budget} onChange={e => setBudget(e.target.value)} aria-invalid={!!budgetError} aria-describedby="budget-help" autoComplete="off" />
+                    <p id="budget-help" className={budgetError ? 'error' : 'help'}>{budgetError ?? tx.budgetHelp}</p>
+                  </div>
+                )}
+
+                <div className="toolbar">
+                  {caps.supports_seed && (
+                    <div className="field">
+                      <label htmlFor="cfg-seed">{tx.seedLabel}</label>
+                      <input id="cfg-seed" type="number" inputMode="numeric" min={0} value={seedText} onChange={e => setSeedText(e.target.value)} aria-invalid={!!seedError} autoComplete="off" />
+                      <p className={seedError ? 'error' : 'help'}>{seedError ?? tx.seedHelp}</p>
+                    </div>
+                  )}
+                  {caps.supports_conflict_limit && (
+                    <div className="field">
+                      <label htmlFor="cfg-limit">{tx.conflictLimitLabel}</label>
+                      <input id="cfg-limit" type="number" inputMode="numeric" min={1} max={20} value={conflictLimitText} onChange={e => setConflictLimitText(e.target.value)} aria-invalid={!!limitError} autoComplete="off" />
+                      {limitError && <p className="error">{limitError}</p>}
+                    </div>
+                  )}
+                </div>
+
+                {mode === 'replan' && caps.penalize_changes && (
+                  <label className="check">
+                    <input type="checkbox" checked={penalize} onChange={e => setPenalize(e.target.checked)} /> {tx.penalizeChanges}
+                  </label>
+                )}
+
+                {caps.mock && caps.demo_run_scenarios && (
+                  <fieldset className="mock-box">
+                    <legend><Badge tone="warn">{t.app.mockBadge}</Badge> {tx.demoScenario}</legend>
+                    {caps.demo_run_scenarios.map(sc => (
+                      <label key={sc.id} className="option">
+                        <input type="radio" name="demo-run-scenario" value={sc.id} checked={demoScenario === sc.id} onChange={() => setDemoScenario(sc.id)} />
+                        <span>
+                          <strong>{sc.label}</strong>
+                          <span className="help">{sc.description}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </fieldset>
+                )}
               </>
             )}
-            {error && <Notice tone="danger">{error}</Notice>}
+
+            <Dl
+              items={[
+                [tx.snapshot, <span className="mono wrap">{ds.snapshot_id}</span>],
+                [tx.budget, !planning || !lim ? tx.notUsed : budgetError ? tx.budgetInvalid : tx.seconds(budgetNum)],
+              ]}
+            />
           </div>
-          <div className="actions">
-            <button type="button" className="btn primary" aria-disabled={blocked} aria-describedby="start-why" onClick={start}>
-              <Play size={16} weight="fill" aria-hidden /> {starting ? tx.starting : tx.startRun}
-            </button>
-            <span id="start-why" className="help" role="status">{why}</span>
-          </div>
-        </Panel>
-      </div>
+        </details>
+      </Panel>
     </div>
   );
 }

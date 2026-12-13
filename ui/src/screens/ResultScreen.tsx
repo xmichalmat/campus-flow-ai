@@ -332,14 +332,23 @@ export function ResultScreen({ initialRunId }: { initialRunId?: Id }) {
   };
   const toViolation = (caseId: Id) => document.getElementById(`violation-${caseId}`)?.focus();
 
+  const scope = res.scopeReview;
+  const retained = res.retainedScopeValidation ?? scope?.retained_validation ?? null;
+  const nonH01Violations = v.hard_violations.filter(item => item.rule !== 'H01');
+
   return (
     <div className="page">
       <div className="panel-head">
         <h1>{t.result.title}</h1>
         <div className="actions">
-          <a className="btn" href={`#/timetable/result/${encodeURIComponent(run.run_id)}`}>
+          <a className="btn primary" href={`#/timetable/result/${encodeURIComponent(run.run_id)}`}>
             <CalendarBlank size={16} aria-hidden /> {t.result.openInTimetable}
           </a>
+          {res.exportAvailable && (
+            <button type="button" className="btn" onClick={() => void downloadZip()}>
+              <DownloadSimple size={16} aria-hidden /> Stáhnout export (ZIP)
+            </button>
+          )}
           {run.mock && <button
             type="button"
             className="btn"
@@ -353,11 +362,26 @@ export function ResultScreen({ initialRunId }: { initialRunId?: Id }) {
         </div>
       </div>
 
-      {res.scopeReview && <Notice tone="warn">Upravený rozsah · {res.scopeReview.assigned}/{res.scopeReview.active_total} přiřazeno.
-        {' '}{res.scopeReview.required_manual} z {res.scopeReview.original_total} původních událostí vyžaduje ruční dořešení.
-        <details><summary>Události k ručnímu dořešení</summary><ul>{res.scopeReview.events.map(event => <li key={event}>{event}</li>)}</ul></details>
-        <a href={`#/result/${encodeURIComponent(res.scopeReview.parent_run_id)}`}>Původní běh</a>
-      </Notice>}
+      {scope && (
+        <Notice tone={retained?.valid ? 'warn' : 'danger'}>
+          <div>
+            <strong>
+              Upravený rozsah: {scope.assigned}/{scope.active_total} v upraveném rozsahu · {scope.assigned}/{scope.original_total} původně · {scope.required_manual} k ručnímu dořešení.
+            </strong>{' '}
+            Původní katalog není úplný (úplnost původního rozsahu: ne).
+            {scope.continued_scheduling && typeof scope.newly_scheduled_after_deferral === 'number' && (
+              <> Po vynechání pokračovalo plánování a nově umístilo {scope.newly_scheduled_after_deferral} událostí.</>
+            )}
+            {' '}<a href={`#/result/${encodeURIComponent(scope.parent_run_id)}`}>Otevřít původní běh</a>
+            <details style={{ marginTop: 6 }}>
+              <summary>Vynechané události k ručnímu dořešení ({scope.events.length})</summary>
+              <ul className="plain small" style={{ marginTop: 4 }}>
+                {scope.events.map(event => <li key={event} className="mono">{event}</li>)}
+              </ul>
+            </details>
+          </div>
+        </Notice>
+      )}
 
       {done.length > 1 && (
         <div className="field">
@@ -368,12 +392,14 @@ export function ResultScreen({ initialRunId }: { initialRunId?: Id }) {
         </div>
       )}
 
-      <Notice tone={tone}>
-        <strong>{label('verdict', verdict)}.</strong>{' '}
-        {valid ? t.result.verdict.valid
-          : validateOnly ? t.result.verdict.validationOnly(v.hard_violations.length, v.missing_event_ids.length)
-          : t.result.verdict.notValid}
-      </Notice>
+      {!scope && (
+        <Notice tone={tone}>
+          <strong>{label('verdict', verdict)}.</strong>{' '}
+          {valid ? t.result.verdict.valid
+            : validateOnly ? t.result.verdict.validationOnly(v.hard_violations.length, v.missing_event_ids.length)
+            : t.result.verdict.notValid}
+        </Notice>
+      )}
 
       <ProposalDrawer
         open={!!proposalEventId}
@@ -399,56 +425,68 @@ export function ResultScreen({ initialRunId }: { initialRunId?: Id }) {
         <Panel title={t.result.summary.title}>
           <Dl
             items={[
-              [t.result.summary.runId, <span className="mono">{run.run_id}</span>],
-              [t.result.summary.parentRun, run.parent_run_id ? <span className="mono">{run.parent_run_id}{run.parent_case_id ? t.result.summary.parentCase(run.parent_case_id) : ''}</span> : t.result.summary.noParentRun],
-              [t.result.summary.dataset, t.result.summary.datasetRevision(ds.name, ds.revision)],
-              [t.result.summary.snapshot, <span className="mono">{run.snapshot_id}</span>],
+              [t.result.summary.dataset, ds.name],
               [t.result.summary.mode, label('mode', run.config.mode)],
-              [t.result.summary.planner, run.config.planner ? label('planner', run.config.planner) : t.result.summary.notUsed],
-              [t.result.summary.timeBudget, run.config.time_budget_s == null ? t.result.summary.notUsed : t.result.summary.seconds(run.config.time_budget_s)],
-              [t.result.summary.penalization, run.config.penalize_changes == null ? t.result.summary.notUsed : run.config.penalize_changes ? t.result.summary.yes : t.result.summary.no],
-              ...(run.config.method_profile ? ([['Profil metody', <span className="mono">{run.config.method_profile}</span>]] as [string, ReactNode][]) : []),
-              ...(run.config.seed != null ? ([['Seed', <span className="num">{run.config.seed}</span>]] as [string, ReactNode][]) : []),
-              [t.result.summary.feedbackPassed, run.config.feedback_ids?.length ? <span className="mono">{run.config.feedback_ids.join(', ')}</span> : t.result.summary.noFeedback],
               [t.result.summary.runStatus, label('runStatus', run.status)],
+              ...(run.parent_run_id ? [[t.result.summary.parentRun, <a href={`#/result/${encodeURIComponent(run.parent_run_id)}`} className="mono">{run.parent_run_id}</a>] as [string, ReactNode]] : []),
               ...(run.participation ? [
-                ['Hybridní účast', val(run.participation.status)],
-                ['Použitá rozhodnutí modelu', val(run.participation.llm_consumed)],
-                ['Modelové kroky kvality', val(run.participation.quality_model_guided_probes)],
-                ['Potvrzené kroky fallbacku', val(run.participation.fallback_commits)],
+                ['Rozhodnutí místního modelu (LLM)', <span className="num">{run.participation.llm_consumed ?? 0}</span>],
+                ...(typeof run.participation.last_chance_commits === 'number' && run.participation.last_chance_commits > 0
+                  ? [['Automatické náhradní umístění', <span className="num">{run.participation.last_chance_commits}</span>] as [string, ReactNode]]
+                  : []),
+                ['Kroky optimalizace kvality', <span className="num">{run.participation.quality_model_guided_probes ?? 0}</span>],
+                ['Náhradní fallback kroky', <span className="num">{run.participation.fallback_commits ?? 0}</span>],
               ] as [string, ReactNode][] : []),
-              [t.result.summary.solverStatus, validateOnly ? t.result.summary.noSolver : <>{val(run.solver_status && label('solverStatus', run.solver_status))} {t.result.summary.solverStatusNote}</>],
-              [t.result.summary.duration, run.finished_at ? <span className="mono">{fmtDuration(Date.parse(run.finished_at) - Date.parse(run.started_at))}</span> : val(null)],
-              [t.result.summary.softMetrics, res.soft_metrics ? res.soft_metrics.map(m => `${m.name}: ${m.value}${m.unit ? ` ${m.unit}` : ''}${m.definition ? ` (${m.definition})` : ''}`).join('; ') : val(null)],
-              [t.result.summary.backendVersion, <span className="mono">{res.backend_version}</span>],
-              [t.result.summary.gitRevision, <span className="mono">{val(res.git_revision)}</span>],
             ]}
           />
+          <details>
+            <summary>Podrobnosti běhu (ID, snímek, verze)</summary>
+            <Dl
+              items={[
+                [t.result.summary.runId, <span className="mono">{run.run_id}</span>],
+                [t.result.summary.snapshot, <span className="mono wrap">{run.snapshot_id}</span>],
+                [t.result.summary.timeBudget, run.config.time_budget_s == null ? t.result.summary.notUsed : t.result.summary.seconds(run.config.time_budget_s)],
+                ...(run.participation?.status ? [['Klasifikace účasti modelu', <span className="mono">{run.participation.status}</span>] as [string, ReactNode]] : []),
+                [t.result.summary.backendVersion, <span className="mono">{res.backend_version}</span>],
+              ]}
+            />
+          </details>
         </Panel>
         <Panel title={t.result.validation.title}>
           <Dl
             items={[
-              [t.result.validation.assigned, <span className="num">{v.assigned}/{v.total}</span>],
-              [t.result.validation.missing, v.missing_event_ids.length ? <span className="mono">{v.missing_event_ids.join(', ')}</span> : t.result.validation.noneMissing],
-              [t.result.validation.hardViolationsTotal, <span className="num">{v.hard_violations.length}</span>],
-              [t.result.validation.independentReplay, label('replay', v.independent_replay)],
+              ...(scope ? [
+                ['Upravený rozsah (přiřazeno / aktivní)', <span className="num">{scope.assigned}/{scope.active_total}</span>],
+                ['Původní katalog (přiřazeno / původně)', <span className="num">{v.assigned}/{v.total}</span>],
+                ['Vynechané k ručnímu dořešení', <span className="num">{scope.required_manual}</span>],
+                ['Nezávislá kontrola upraveného rozsahu', <Badge tone={retained?.valid ? 'ok' : 'danger'}>{retained?.valid ? 'Platné bez tvrdých porušení' : 'Nesplněno'}</Badge>],
+                ['Tvrdá porušení v ponechaném rozvrhu (H02–H11)', <span className="num">{retained ? retained.hard_violations.length : nonH01Violations.length}</span>],
+                ['Úplnost původního katalogu', <Badge tone="warn">Neúplné (vynechané události)</Badge>],
+              ] as [string, ReactNode][] : [
+                [t.result.validation.assigned, <span className="num">{v.assigned}/{v.total}</span>],
+                [t.result.validation.hardViolationsTotal, <span className="num">{v.hard_violations.length}</span>],
+                [t.result.validation.independentReplay, <Badge tone={v.independent_replay === 'PASSED' ? 'ok' : 'danger'}>{label('replay', v.independent_replay)}</Badge>],
+              ] as [string, ReactNode][]),
             ]}
           />
+          {!scope && v.missing_event_ids.length > 0 && (
+            <details>
+              <summary>Chybějící události ({v.missing_event_ids.length})</summary>
+              <p className="mono small wrap" style={{ marginTop: 6 }}>{v.missing_event_ids.join(', ')}</p>
+            </details>
+          )}
           {Object.keys(v.by_rule).length > 0 && (
-            <>
-              <h3>{t.result.validation.byRule}</h3>
-              <ul className="counts">
+            <details>
+              <summary>Rozpis hlášení kontroly podle pravidel</summary>
+              <ul className="counts" style={{ marginTop: 6 }}>
                 {Object.entries(v.by_rule).map(([rule, n]) => <li key={rule}><span className="mono">{rule}</span> <span className="num">{n}</span></li>)}
               </ul>
-            </>
-          )}
-          {v.hard_violations.length > 0 && (
-            <>
-              <h3>{t.result.validation.collisions}</h3>
-              <ul className="plain small">
-                {v.hard_violations.map((x, i) => <li key={i} id={`violation-v${i}`} tabIndex={-1}><span className="mono">{x.rule}</span> {label('caseType', x.type)}: <span className="mono">{x.event_ids.join(', ')}</span>. {x.message}</li>)}
-              </ul>
-            </>
+              {v.hard_violations.length > 0 && (
+                <ul className="plain small" style={{ marginTop: 6 }}>
+                  {v.hard_violations.map((x, i) => <li key={i} id={`violation-v${i}`} tabIndex={-1}><span className="mono">{x.rule}</span> {label('caseType', x.type)}: <span className="mono">{x.event_ids.join(', ')}</span>. {x.message}</li>)}
+                </ul>
+              )}
+            </details>
           )}
         </Panel>
       </div>

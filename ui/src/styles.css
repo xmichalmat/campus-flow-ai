@@ -340,3 +340,21 @@ details[open] > summary { margin-bottom: 8px; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .indeterminate::after { width: 100%; opacity: 0.75; }
 }
+
+dialog {
+  max-width: min(560px, calc(100vw - 32px));
+  width: 100%;
+  padding: 20px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+}
+dialog[open] {
+  display: grid;
+  gap: 12px;
+}
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}

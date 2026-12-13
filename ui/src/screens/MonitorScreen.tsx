@@ -367,7 +367,7 @@ export function Timeline({ events, ds }: { events: RunEvent[]; ds: Dataset }) {
               <li key={e.seq}>
                 <details>
                   <summary>
-                    <span className="mono">{fmtTime(e.timestamp)}</span>
+                    {fmtTime(e.timestamp) && <span className="mono">{fmtTime(e.timestamp)}</span>}
                     <strong>{actorName(e.actor_id)}</strong>
                     <span className="tl-text">{d.text}</span>
                     {d.result && <Badge tone={toneOf(e)}>{d.result}</Badge>}
@@ -378,7 +378,6 @@ export function Timeline({ events, ds }: { events: RunEvent[]; ds: Dataset }) {
                   </summary>
                   <p className="small">
                     {txt.eventMeta(<span className="mono">{e.type}</span>, <span className="mono">{e.seq}</span>, <SourceBadge source={e.decision_source} />)}
-                    {e.iteration == null && <> · iterace: <span className="na">{t.common.unavailable}</span></>}
                     {e.case_id && <> <a href={`#/${caseRoute(e.case_id)}`}>{txt.openCase(e.case_id)}</a></>}
                   </p>
                 </details>
@@ -445,6 +444,30 @@ export function MonitorScreen() {
     }
   };
 
+  const assignedNow = assignedCount(ds, run.board);
+  const deferredCount = run.deferred_events?.length ?? 0;
+  const activeTotal = ds.events.length - deferredCount;
+  const unresolvedCount = Math.max(0, activeTotal - assignedNow);
+  const lastChanceCommitted = s.events.filter(e => e.type === 'LAST_CHANCE_SEARCH' && e.payload?.status === 'COMMITTED');
+  const lastChanceNewlyAssigned = lastChanceCommitted.reduce((sum, e) => sum + (Number(e.payload?.newly_assigned) || 0), 0);
+  const lastChancePrefDevs = lastChanceCommitted.reduce((sum, e) => sum + (Array.isArray(e.payload?.preference_deviations?.outside_teacher_preferred) ? e.payload.preference_deviations.outside_teacher_preferred.length : 0), 0);
+  const llmLiveCalls = s.events.filter(e => e.payload?.backend_source === 'MODEL' && e.payload?.status === 'ACCEPTED').length;
+  const metricItems: [string, React.ReactNode][] = [
+    [t.monitor.metrics.assigned, <span className="num">{assignedNow}/{activeTotal}{deferredCount > 0 ? ` (původně ${ds.events.length})` : ''}</span>],
+    ...(unresolvedCount > 0 ? [['Zbývá naplánovat', <span className="num">{unresolvedCount}</span>] as [string, React.ReactNode]] : []),
+    ...(deferredCount > 0 ? [['Vynechané (ruční dořešení)', <span className="num">{deferredCount}</span>] as [string, React.ReactNode]] : []),
+    [t.monitor.metrics.openCases, <span className="num">{open.length}{byType.length ? ` (${byType.map(([type, count]) => `${label('caseType', type).toLocaleLowerCase(t.common.lang)} ${count}`).join(', ')})` : ''}</span>],
+    ...(m.solver_ops != null ? [[t.monitor.metrics.solverOps, <span className="num">{m.solver_ops}</span>] as [string, React.ReactNode]] : []),
+    ...((m.llm_calls != null || llmLiveCalls > 0) ? [[t.monitor.metrics.llmCalls, <span className="num">{m.llm_calls ?? llmLiveCalls}</span>] as [string, React.ReactNode]] : []),
+    ...(lastChanceNewlyAssigned > 0 ? [['Automatické náhradní umístění', <span className="num">{lastChanceNewlyAssigned}{lastChancePrefDevs > 0 ? ` (${lastChancePrefDevs} mimo preference)` : ''}</span>] as [string, React.ReactNode]] : []),
+    ...(m.offers != null ? [[t.monitor.metrics.offers, <span className="num">{m.offers}</span>] as [string, React.ReactNode]] : []),
+    ...(m.vetoes != null ? [[t.monitor.metrics.vetoes, <span className="num">{m.vetoes}</span>] as [string, React.ReactNode]] : []),
+    ...(m.agreements != null ? [[t.monitor.metrics.agreements, <span className="num">{m.agreements}</span>] as [string, React.ReactNode]] : []),
+    ...(m.llm_tokens != null ? [[t.monitor.metrics.tokens, <span className="num">{m.llm_tokens}</span>] as [string, React.ReactNode]] : []),
+    ...(m.llm_latency_ms != null ? [[t.monitor.metrics.latency, t.monitor.metrics.milliseconds(m.llm_latency_ms)] as [string, React.ReactNode]] : []),
+    ...(m.budget_remaining_s != null ? [[t.monitor.metrics.budgetRemaining, t.monitor.metrics.seconds(m.budget_remaining_s)] as [string, React.ReactNode]] : []),
+  ];
+
   return (
     <div className="page">
       <h1 className="sr-only">{t.monitor.heading}</h1>
@@ -452,16 +475,18 @@ export function MonitorScreen() {
         <Dl
           items={[
             [t.monitor.run.status, <Badge tone={tone} icon={<Icon {...ICON} />}>{label('runStatus', run.status)}</Badge>],
-            [t.monitor.run.dataset, t.monitor.run.datasetValue(ds.name, ds.revision)],
-            [t.monitor.run.runId, <span className="mono">{run.run_id}</span>],
-            [t.monitor.run.mode, `${label('mode', run.config.mode)}${run.config.planner ? `, ${label('planner', run.config.planner).toLocaleLowerCase(t.common.lang)}` : ''}`],
+            [t.monitor.run.dataset, ds.name],
             [t.monitor.run.phase, val(run.phase && label('phase', run.phase))],
-            [t.monitor.run.elapsed, <Elapsed run={run} />],
-            ...(!run.mock && run.runtimeStatus ? [['Stav backendu', run.runtimeStatus] as [string, string]] : []),
-            ...(!run.mock && run.participation ? [['Účast modelu', `${run.participation.status ?? '—'} · ${run.participation.llm_consumed ?? '—'}`] as [string, string]] : []),
+            ...(run.started_at ? [[t.monitor.run.elapsed, <Elapsed run={run} />] as [string, React.ReactNode]] : []),
+            ...(!run.mock && run.participation?.llm_consumed != null ? [['Rozhodnutí místního modelu', <span className="num">{run.participation.llm_consumed}</span>] as [string, React.ReactNode]] : []),
           ]}
         />
         <div className="actions" ref={actionsRef} tabIndex={-1} onKeyDown={e => e.key === 'Escape' && setConfirmStop(false)}>
+          {run.status === 'WAITING_FOR_HUMAN' && open.length > 0 && (
+            <a className="btn primary" href={`#/${caseRoute(open[0].case_id)}`}>
+              <UserFocus size={16} aria-hidden /> Vyřešit konflikt
+            </a>
+          )}
           {terminal ? (
             <>
               <a className="btn primary" href={`#/result/${encodeURIComponent(run.run_id)}`}>{t.monitor.run.showResult} <ArrowRight size={16} aria-hidden /></a>
@@ -487,10 +512,6 @@ export function MonitorScreen() {
                   <WifiSlash size={16} aria-hidden /> {t.monitor.run.simulateDisconnect}
                 </button>
               )}
-              <span id="stop-why" className="help" role="status">
-                {!s.caps?.commands.stop ? t.monitor.run.stopUnsupported : s.connection !== 'online' ? t.monitor.run.stopOffline : stopPending ? t.monitor.run.stopPending : ''}
-                {!s.caps?.commands.pause && ` ${t.monitor.run.pauseUnsupported}`}
-              </span>
             </>
           )}
         </div>
@@ -498,7 +519,20 @@ export function MonitorScreen() {
 
       <div aria-live="polite">
         {working && <div className="indeterminate" role="progressbar" aria-label={t.monitor.notices.working} />}
-        {run.status === 'WAITING_FOR_HUMAN' && <Notice tone="warn">{t.monitor.notices.waitingForHuman}</Notice>}
+        {lastChanceNewlyAssigned > 0 && (
+          <Notice tone="ok">
+            Automatické hledání volných termínů umístilo <strong>{lastChanceNewlyAssigned}</strong> zbývajících událostí
+            {lastChancePrefDevs > 0 ? ` (z toho ${lastChancePrefDevs} mimo měkké preference vyučujících)` : ''} při zachování všech tvrdých omezení.
+          </Notice>
+        )}
+        {run.status === 'WAITING_FOR_HUMAN' && (
+          <Notice tone="warn">
+            {t.monitor.notices.waitingForHuman}
+            {open.length > 0 && (
+              <> <a href={`#/${caseRoute(open[0].case_id)}`}>Otevřít řešení konfliktu</a></>
+            )}
+          </Notice>
+        )}
         {(run.status === 'FINISHED' || run.status === 'STOPPED' || run.status === 'FAILED' || run.status === 'TIMEOUT') && (
           <Notice tone={END_TONE[run.status]}>{t.monitor.notices.ended[run.status]}</Notice>
         )}
@@ -521,21 +555,7 @@ export function MonitorScreen() {
       </div>
 
       <section className="metrics" aria-label={t.monitor.metrics.label}>
-        <Dl
-          items={[
-            [t.monitor.metrics.assigned, <span className="num">{assignedCount(ds, run.board)}/{ds.events.length}</span>],
-            [t.monitor.metrics.openCases, <span className="num">{open.length}{byType.length ? ` (${byType.map(([type, count]) => `${label('caseType', type).toLocaleLowerCase(t.common.lang)} ${count}`).join(', ')})` : ''}</span>],
-            [t.monitor.metrics.solverOps, <span className="num">{val(m.solver_ops)}</span>],
-            [t.monitor.metrics.offers, <span className="num">{val(m.offers)}</span>],
-            [t.monitor.metrics.vetoes, <span className="num">{val(m.vetoes)}</span>],
-            [t.monitor.metrics.agreements, <span className="num">{val(m.agreements)}</span>],
-            [t.monitor.metrics.llmCalls, <span className="num">{val(m.llm_calls)}</span>],
-            [t.monitor.metrics.tokens, <span className="num">{val(m.llm_tokens)}</span>],
-            [t.monitor.metrics.latency, val(m.llm_latency_ms == null ? null : t.monitor.metrics.milliseconds(m.llm_latency_ms))],
-            [t.monitor.metrics.budgetRemaining, val(m.budget_remaining_s == null ? null : t.monitor.metrics.seconds(m.budget_remaining_s))],
-          ]}
-        />
-        <p className="help">{t.monitor.metrics.help}</p>
+        <Dl items={metricItems} />
       </section>
 
       <div className="tabs" role="group" aria-label={t.monitor.tabsLabel}>

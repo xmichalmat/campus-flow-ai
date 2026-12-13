@@ -7,6 +7,9 @@ export const codes = {
   phase: {
     init: 'Inicializace', local: 'Lokální návrhy', conflicts: 'Řešení konfliktů', arbitration: 'Arbitráž', optimization: 'Optimalizace',
     validation: 'Finální validace', solving: 'Centrální solver',
+    READY: 'Připraveno', RUNNING: 'Probíhá plánování', HUMAN_HANDOFF: 'Čeká na rozhodnutí',
+    DONE: 'Dokončeno', SCOPED_REVIEW: 'Dokončeno v upraveném rozsahu', PAUSED: 'Pozastaveno',
+    CANCELLED: 'Zastaveno', VALIDATED_EXISTING: 'Zkontrolováno',
   },
   agentState: {
     IDLE: 'Čeká', LOCAL_SEARCH: 'Hledá lokálně', NEGOTIATING: 'Vyjednává', WAITING_REPLY: 'Čeká na odpověď', ARBITRATION: 'Arbitráž', DONE: 'Dokončil', ERROR: 'Chyba',

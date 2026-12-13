@@ -1,4 +1,4 @@
-import { ApiError, type Api, type Assignment, type CaseDossier, type CaseRecovery, type ScopeReview, type DecisionAction, type Dataset,
+import { ApiError, type Api, type Assignment, type CaseDossier, type CaseRecovery, type ScopeReview, type RetainedScopeValidation, type DecisionAction, type Dataset,
   type Issue, type Mode, type Participation, type RunEvent, type RunSnapshot, type RunStatus, type RunResult } from './types';
 
 interface ModelSettings {
@@ -65,7 +65,9 @@ export interface DocumentReview { drafts: DraftReview[]; validation: unknown[] }
 
 interface WireAssignment extends Omit<Assignment, 'period_id'> { period: number }
 interface WireRun {
-  run_id: string; parent_run_id: string | null; dataset_fingerprint: string; mode: Mode;
+  run_id: string; parent_run_id: string | null; active_child_run_id?: string | null;
+  deferred_events?: string[];
+  dataset_fingerprint: string; mode: Mode;
   raw_status: string; termination: string | null; seq: number; revision: number;
   complete: boolean; valid: boolean; total: number; assigned: number; operations: number;
   configured_options: { seconds: number };
@@ -173,7 +175,11 @@ function mapDataset(row: WireDataset): Dataset {
 
 function snapshot(row: WireRun, schedule: WireBoard, dataset: Dataset): RunSnapshot {
   return {
-    run_id: row.run_id, parent_run_id: row.parent_run_id, parent_case_id: null, snapshot_id: row.dataset_fingerprint,
+    run_id: row.run_id, parent_run_id: row.parent_run_id, parent_case_id: null,
+    active_child_run_id: row.active_child_run_id ?? null,
+    deferred_events: row.deferred_events ?? [],
+    scope_review: row.scope_review ?? null,
+    snapshot_id: row.dataset_fingerprint,
     config: { mode: row.mode, planner: row.mode === 'validate_existing' ? null : 'multiagent',
       time_budget_s: row.configured_options.seconds, penalize_changes: null },
     status: status(row), runtimeStatus: row.raw_status, participation: row.participation, mock: false,
@@ -363,6 +369,12 @@ const requestReasons: Record<string, string> = {
   STALE_RECOVERY_PLAN: 'Plán kola už není platný. Obnovte průzkum.',
   EXCLUSION_SCOPE_MISMATCH: 'Potvrďte celý přesný rozsah v náhledu ručního dořešení.',
   EXCLUSION_CONSENT_DENIED: 'Odložení vyžaduje souhlas všech dotčených stran.',
+  LOCAL_MODEL_UNAVAILABLE: 'Zvolený místní model v Ollama není dostupný. Zkontrolujte nastavení modelů.',
+  PROVIDER_DISABLED: 'Vybraný poskytovatel je vypnutý. Povolte jej v Nastavení.',
+  WORKER_BUSY: 'Aplikace právě zpracovává jiný běh nebo přípravu dat. Počkejte na dokončení.',
+  DATASET_MODE_INCOMPATIBLE: 'Zvolený režim plánování neodpovídá tomuto datasetu (např. přeplánování vyžaduje výchozí rozvrh).',
+  EXISTING_SCHEDULE_REQUIRED: 'Tento režim vyžaduje výchozí rozvrh v datasetu.',
+  ALREADY_DEFERRED: 'Tato sekce už byla vynechána v předchozím kroku.',
   LOCAL_SIMULATION_GRANT_REQUIRED: 'V části Datasety musí místní rozhodovatel povolit lokální zpracování tohoto hybridního datasetu.',
   SIMULATION_CANDIDATE_STALE: 'Potvrzení vypršelo, bylo odebráno nebo kandidáta nahradil novější import. Nahrajte ZIP znovu.',
   SIMULATION_CANDIDATE_MISMATCH: 'Import už neodpovídá ověřenému otisku. Nahrajte správný ZIP znovu.',
@@ -436,7 +448,7 @@ export const httpApi: Api = {
     const row = await json<Job>('/runs', post({
       request_id, dataset_fingerprint: fingerprint, mode: config.mode, policy: 'H68_ACTIVE',
       local_simulation: config.mode !== 'validate_existing',
-      options: { seconds: config.time_budget_s ?? 540, quality_seconds: 90 },
+      options: { seconds: config.time_budget_s ?? 540, operations: 96, quality_seconds: 90, last_chance: true },
     }));
     if (!row.run_id) throw new ApiError('NO_RUN_ID', 'Backend nevrátil identifikátor běhu.');
     return { run_id: row.run_id };
@@ -504,7 +516,8 @@ export const httpApi: Api = {
   confirmFeedback: unsupported,
   async getResult(rid) {
     const data = await json<{ run: WireRun; validation: { complete: boolean; valid: boolean; missing: string[];
-      violations: { rule: string; events: string[]; detail: string }[] };
+      violations: { rule: string; events: string[]; detail: string }[];
+      retained_scope_validation?: RetainedScopeValidation | null };
       quality: Record<string, unknown> | null; export_available: boolean }>(`${runPath(rid)}/result`);
     const run = await httpApi.getRun(rid);
     const v = data.validation;
@@ -521,6 +534,7 @@ export const httpApi: Api = {
         .map(([name, value]) => ({ name, value, unit: '', definition: '' })) : null,
       backend_version: version, git_revision: null, files: [], exportAvailable: data.export_available,
       qualityReport: data.quality, scopeReview: data.run.scope_review,
+      retainedScopeValidation: v.retained_scope_validation ?? data.run.scope_review?.retained_validation ?? null,
     };
   },
 };

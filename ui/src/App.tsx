@@ -19,13 +19,13 @@ import { parseHashRoute, safeDecodeSegment } from './utils/route';
 export { parseHashRoute, safeDecodeSegment };
 
 const NAV: [string, string][] = [
-  ['dashboard', t.app.nav.dashboard],
   ['datasets', t.app.nav.datasets],
+  ['settings', t.app.nav.settings],
   ['planning', t.app.nav.planning],
   ['timetable', t.app.nav.timetable],
   ['result', t.app.nav.result],
   ['history', t.app.nav.history],
-  ['settings', t.app.nav.settings],
+  ['dashboard', t.app.nav.dashboard],
 ];
 
 const KNOWN_PAGES = new Set(NAV.map(n => n[0]));
@@ -82,13 +82,15 @@ export function App() {
 
   const renderMain = () => {
     if (s.bootStatus === 'error') {
+      const needsAuth = !hasLocalToken() || (s.bootError ?? '').includes('AUTHENTICATION_REQUIRED');
       return (
         <div className="page">
           <section className="panel" role="alert">
-            <h1>{t.app.bootErrorTitle}</h1>
-            <Notice tone="danger">{s.bootError ?? 'Neznámá chyba při spuštění.'}</Notice>
+            <h1>{needsAuth ? 'Přihlášení do CampusFlow' : t.app.bootErrorTitle}</h1>
+            {!needsAuth && <Notice tone="danger">{s.bootError ?? 'Neznámá chyba při spuštění.'}</Notice>}
+            {needsAuth && <Notice tone="info">Pro přístup k lokální aplikaci vyberte přístupový soubor vygenerovaný při spuštění serveru.</Notice>}
             <div className="field">
-              <label htmlFor="local-token">Místní přístupový soubor</label>
+              <label htmlFor="local-token">Místní přístupový soubor (<code>decision_maker.token</code>)</label>
               <input id="local-token" type="file" accept=".token" onChange={async event => {
                 const input = event.currentTarget;
                 const file = input.files?.[0];
@@ -105,12 +107,12 @@ export function App() {
                   setTokenError(error instanceof Error ? error.message : 'Soubor nelze otevřít.');
                 }
               }} />
-              <p className="help">Vyberte soubor <code>decision_maker.token</code> pro plánování, schvalování a řešení konfliktů.</p>
+              <p className="help">Soubor <code>decision_maker.token</code> umožňuje import datasetů, nastavení modelů, plánování i rozhodování o konfliktech. Obsah tokenu se nezobrazuje.</p>
               {tokenError && <Notice tone="danger">{tokenError}</Notice>}
             </div>
             <div className="actions">
               <button type="button" className="btn primary" disabled={!hasLocalToken()} onClick={() => void retryInit()}>
-                <ArrowsClockwise size={16} aria-hidden /> {t.app.bootRetry}
+                <ArrowsClockwise size={16} aria-hidden /> {needsAuth ? 'Přihlásit se' : t.app.bootRetry}
               </button>
             </div>
           </section>

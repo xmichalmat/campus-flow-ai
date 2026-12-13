@@ -189,14 +189,21 @@ export interface Participation {
   status?: string;
   llm_attempted?: number;
   llm_consumed?: number;
+  llm_affected_commits?: number;
   quality_model_guided_probes?: number;
   fallback_commits?: number;
+  deterministic_commits?: number;
+  last_chance_attempts?: number;
+  last_chance_commits?: number;
 }
 
 export interface RunSnapshot {
   run_id: Id;
   parent_run_id: Id | null;
   parent_case_id: Id | null;
+  active_child_run_id?: Id | null;
+  deferred_events?: Id[];
+  scope_review?: ScopeReview | null;
   snapshot_id: Id;
   config: RunConfig;
   mock: boolean;
@@ -266,14 +273,41 @@ export interface Alternative {
 export type CaseWorkAction = 'DIAGNOSE' | 'ADVISE' | 'START_NEW_ROUND' | 'CONTINUE_ROUND' | 'APPLY_CANDIDATE' | 'EXCLUDE_FOR_MANUAL_WORK';
 export interface CaseWorkInput {
   action: CaseWorkAction; expected_seq: number; expected_revision: number; board_hash: string;
-  reference_id?: string; confirmed?: boolean; event_ids?: string[]; reason?: string; request_id?: string;
+  reference_id?: string; confirmed?: boolean; event_ids?: string[]; reason_code?: string; reason?: string; request_id?: string;
 }
 interface RecoveryAssignment { event_id: string; day: number; period: number; room_id: string }
-interface RecoveryEvent { event_id: string; name: string; owner: string; placements: number; locked: boolean; rules?: string[] }
+interface RecoveryEvent { event_id: string; name: string; owner: string; placements: number; locked: boolean; rules?: string[]; section?: string; students?: number; teachers?: number }
 interface RecoveryRound { round_id: string; round_number: number; allowance: number; failures: number; status: string }
+export interface RetainedScopeValidation {
+  valid: boolean;
+  complete_in_adjusted_scope: boolean;
+  hard_violations: { rule: string; events: string[]; detail: string }[];
+  missing_active_events: string[];
+  deferred_events: string[];
+  original_total: number;
+  adjusted_total: number;
+  assigned: number;
+}
+export interface DeferralStep {
+  step: number;
+  parent_run_id: Id;
+  source_board_hash: string;
+  source_revision: number;
+  section: string;
+  name: string;
+  events: string[];
+  assigned_events: string[];
+  reason_code?: string | null;
+  reason?: string;
+}
 export interface ScopeReview {
   original_total: number; active_total: number; assigned: number; required_manual: number; active_valid: boolean;
-  events: string[]; remaining_active: string[]; parent_run_id: Id;
+  active_complete?: boolean; original_complete?: boolean;
+  continued_scheduling?: boolean; newly_scheduled_after_deferral?: number;
+  events: string[]; step_events?: string[]; remaining_active: string[]; parent_run_id: Id; root_run_id?: Id;
+  scope_fingerprint?: string;
+  deferral_history?: DeferralStep[];
+  retained_validation?: RetainedScopeValidation;
 }
 export interface RecoveryEvidence {
   packet_id: string; targets: RecoveryEvent[]; blockers: RecoveryEvent[]; parties: string[];
@@ -281,8 +315,9 @@ export interface RecoveryEvidence {
   candidates: { candidate_id: string; kind: string; newly_assigned: number; remaining: number; moves: number;
     students: number; teachers: number; gap_delta: number; travel_delta: number; required_owners: string[]; executable: boolean;
     before_after: { event_id: string; before: RecoveryAssignment | null; after: RecoveryAssignment }[] }[];
-  exclusions: (Omit<ScopeReview, 'parent_run_id'> & { proposal_id: string; name: string; owner: string;
-    assigned_events: string[]; eligible: boolean; blockers: string[]; students: number; required_owners: string[] })[];
+  exclusions: (Omit<ScopeReview, 'parent_run_id'> & { proposal_id: string; name: string; section?: string; owner: string;
+    cumulative_deferred?: string[]; will_continue?: boolean;
+    assigned_events: string[]; eligible: boolean; blockers: string[]; students: number; teachers?: number; required_owners: string[] })[];
   next_round: { plan_id: string; scopes: { scope: string[]; avoid: [number,number][]; seconds: number }[] } | null;
 }
 export interface CaseRecovery {
@@ -363,6 +398,7 @@ export interface RunResult {
   exportAvailable?: boolean;
   qualityReport?: Record<string, unknown> | null;
   scopeReview?: ScopeReview | null;
+  retainedScopeValidation?: RetainedScopeValidation | null;
 }
 
 // ---------- Provisional UI 1.1 mock extensions (manual move proposal & assistant mock) ----------

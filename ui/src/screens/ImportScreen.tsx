@@ -365,9 +365,7 @@ export function ImportScreen() {
   return (
     <div className="page">
       <h1>{tx.title}</h1>
-      <BulkPanel disabled={busy} />
-      {!s.caps?.mock && <PreparationPanel disabled={busy} />}
-      <Panel title="Import hotového datasetu">
+      <Panel title="Import hotového datasetu (ZIP)">
         <div className={`dropzone ${over ? 'over' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
           <p>{tx.dropHintBefore}<span className="mono">campusflowai/1.0</span>{tx.dropHintAfter}</p>
           <div className="actions">
@@ -412,25 +410,46 @@ export function ImportScreen() {
             <Notice tone={rep.status === 'REJECTED' ? 'danger' : rep.status === 'ACCEPTED' ? 'ok' : 'info'}>
               <strong>{label('importStatus', rep.status)}.</strong>{' '}
               {rep.status === 'REJECTED' ? tx.rejected(ds ? tx.previousStaysActive(ds.name, ds.revision) : tx.noneActive)
-                : rep.candidate && !rep.local_simulation_allowed ? (ds ? tx.previousStaysActive(ds.name, ds.revision) : tx.noneActive)
+                : rep.candidate && !rep.local_simulation_allowed ? 'Dataset je ověřený. Pro spuštění lokálního plánování potvrďte oprávnění níže.'
                 : rep.status === 'ACCEPTED' ? tx.accepted : tx.inProgress}
             </Notice>
           </div>
           {rep.candidate && (!rep.local_simulation_allowed || rep.simulation_receipt) && <SimulationAuthorization
             key={rep.import_id} candidate={rep.candidate} receipt={rep.simulation_receipt} status={rep.authorization_status} busy={busy} />}
-          <ol className="gates">
-            {rep.gates.map(g => {
-              const { tone, Icon } = GATE_UI[g.state];
-              return (
-                <li key={g.gate}>
-                  <span className="mono">{g.gate}</span>
-                  <span>{label('gate', g.gate)}</span>
-                  <Badge tone={tone} icon={<Icon {...ICON} />}>{label('gateState', g.state)}</Badge>
-                </li>
-              );
-            })}
-          </ol>
-          {rep.issues.length > 0 && <IssueTable issues={rep.issues} />}
+          {rep.status === 'REJECTED' ? (
+            <>
+              <ol className="gates">
+                {rep.gates.map(g => {
+                  const { tone, Icon } = GATE_UI[g.state];
+                  return (
+                    <li key={g.gate}>
+                      <span className="mono">{g.gate}</span>
+                      <span>{label('gate', g.gate)}</span>
+                      <Badge tone={tone} icon={<Icon {...ICON} />}>{label('gateState', g.state)}</Badge>
+                    </li>
+                  );
+                })}
+              </ol>
+              {rep.issues.length > 0 && <IssueTable issues={rep.issues} />}
+            </>
+          ) : (
+            <details>
+              <summary>Podrobnosti kontroly datasetu ({rep.gates.filter(g => g.state === 'PASSED').length} bran ověřeno)</summary>
+              <ol className="gates" style={{ marginTop: 8 }}>
+                {rep.gates.map(g => {
+                  const { tone, Icon } = GATE_UI[g.state];
+                  return (
+                    <li key={g.gate}>
+                      <span className="mono">{g.gate}</span>
+                      <span>{label('gate', g.gate)}</span>
+                      <Badge tone={tone} icon={<Icon {...ICON} />}>{label('gateState', g.state)}</Badge>
+                    </li>
+                  );
+                })}
+              </ol>
+              {rep.issues.length > 0 && <IssueTable issues={rep.issues} />}
+            </details>
+          )}
         </Panel>
       )}
 
@@ -438,18 +457,21 @@ export function ImportScreen() {
         !rep && <p className="empty">{tx.noDataset(!!s.caps?.mock)}</p>
       ) : (
         <>
-          <Panel title={tx.activeTitle} actions={<a className="btn primary" href="#/planning">{tx.continueToPlanning} <ArrowRight size={16} aria-hidden /></a>}>
+          <Panel
+            title={tx.activeTitle}
+            actions={
+              <div className="actions">
+                <a className="btn" href="#/settings">Nastavení modelů</a>
+                <a className="btn primary" href="#/planning">{tx.continueToPlanning} <ArrowRight size={16} aria-hidden /></a>
+              </div>
+            }
+          >
             <Dl
               items={[
                 [tx.name, ds.name],
-                [tx.datasetId, <span className="mono">{ds.dataset_id}</span>],
-                [tx.revision, ds.revision],
-                [tx.formatVersion, <span className="mono">{ds.format_version}</span>],
                 [tx.academicPeriod, ds.academic_period],
-                [tx.declaredDataKind, <span className="mono">{ds.data_kind}</span>],
-                [tx.manifestHash, <span className="mono wrap">{ds.manifest_hash}</span>],
-                [tx.solvability, label('solvability', ds.solvability)],
-                [tx.existingSchedule, ex ? tx.existingSummary(ex.assignments.length, ex.unassigned_event_ids.length, ex.assignments.filter(a => a.locked).length) : tx.noExistingSchedule],
+                [tx.declaredDataKind, ds.data_kind === 'hybrid' ? 'Hybridní (lokální zpracování)' : ds.data_kind === 'synthetic' ? 'Syntetický' : ds.data_kind],
+                ...(ex ? [[tx.existingSchedule, tx.existingSummary(ex.assignments.length, ex.unassigned_event_ids.length, ex.assignments.filter(a => a.locked).length)] as [string, string]] : []),
               ]}
             />
             <ul className="counts">
@@ -457,15 +479,47 @@ export function ImportScreen() {
                 <li key={k}><span className="num">{ds.counts[k as keyof Dataset['counts']]}</span> {label('count', k)}</li>
               ))}
             </ul>
+            <details>
+              <summary>Technické údaje datasetu (ID, revize, formát, otisk)</summary>
+              <Dl
+                items={[
+                  [tx.datasetId, <span className="mono">{ds.dataset_id}</span>],
+                  [tx.revision, ds.revision],
+                  [tx.formatVersion, <span className="mono">{ds.format_version}</span>],
+                  [tx.manifestHash, <span className="mono wrap">{ds.manifest_hash}</span>],
+                  [tx.solvability, label('solvability', ds.solvability)],
+                ]}
+              />
+            </details>
           </Panel>
-          <Browser ds={ds} />
-          {ex && (
-            <Panel title={tx.existingPreviewTitle}>
-              <Schedule key={ds.snapshot_id} ds={ds} board={Object.fromEntries(ex.assignments.map(a => [a.event_id, a]))} />
-            </Panel>
-          )}
+          <Panel title="Prohlížeč entit a výchozí rozvrh">
+            <details>
+              <summary>Otevřít prohlížeč předmětů, sekcí, učeben a vyučujících</summary>
+              <div style={{ marginTop: 12 }}>
+                <Browser ds={ds} />
+              </div>
+            </details>
+            {ex && (
+              <details>
+                <summary>{tx.existingPreviewTitle}</summary>
+                <div style={{ marginTop: 12 }}>
+                  <Schedule key={ds.snapshot_id} ds={ds} board={Object.fromEntries(ex.assignments.map(a => [a.event_id, a]))} />
+                </div>
+              </details>
+            )}
+          </Panel>
         </>
       )}
+
+      <Panel title="Příprava vlastního datasetu z PDF nebo ukázkových dat">
+        <details>
+          <summary>Vytvořit dataset z vlastních PDF sylabů nebo načíst připravený ukázkový dataset</summary>
+          <div style={{ display: 'grid', gap: 16, marginTop: 12 }}>
+            <BulkPanel disabled={busy} />
+            {!s.caps?.mock && <PreparationPanel disabled={busy} />}
+          </div>
+        </details>
+      </Panel>
     </div>
   );
 }

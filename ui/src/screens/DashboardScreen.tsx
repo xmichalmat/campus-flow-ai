@@ -176,40 +176,62 @@ export function DashboardScreen() {
           )}
         </Panel>
 
-        <Panel
-          title="Demo providery, zdroje a správa relace"
-          actions={
-            <a className="btn" href="#/settings">
-              <SlidersHorizontal size={16} aria-hidden /> Nastavení modelů
-            </a>
-          }
-        >
-          <Dl
-            items={[
-              ['Aktivní demo profily providerů', <span className="num">{enabledProviders}/{demoSettings.providers.length}</span>],
-              ['Cloud / placená inference', `${demoSettings.allow_cloud_inference ? 'povoleno (demo)' : 'vypnuto'} / ${demoSettings.allow_paid_inference ? 'povoleno (demo)' : 'vypnuto'}`],
-              ['Výchozí teplota rozhodování', <span className="mono">{demoSettings.decision_temperature}</span>],
-              ['Skutečná spotřeba tokenů / náklady', val(null)],
-            ]}
-          />
-          <p className="help">
-            Historie běhů existuje pouze v paměti / <code>sessionStorage</code> této karty prohlížeče; po zavření karty se neuchovává.
-          </p>
-          <div className="actions">
-            {!confirmReset ? (
-              <button type="button" className="btn danger" disabled={active} onClick={() => setConfirmReset(true)}>
-                <Trash size={16} aria-hidden /> Resetovat demo data
-              </button>
-            ) : (
-              <>
-                <span className="help">Vymaže pouze demo data této aplikace (<code>cfai.ui</code> a <code>cfai.mock</code>).</span>
-                <button type="button" className="btn danger" onClick={() => void doReset()}>Potvrdit reset demo dat</button>
-                <button type="button" className="btn" onClick={() => setConfirmReset(false)}>Zrušit</button>
-              </>
-            )}
-          </div>
-          {active && <p className="help">Během aktivního běhu nelze demo data resetovat. Nejprve běh zastavte nebo dokončete.</p>}
-        </Panel>
+        {s.caps?.mock ? (
+          <Panel
+            title="Demo providery, zdroje a správa relace"
+            actions={
+              <a className="btn" href="#/settings">
+                <SlidersHorizontal size={16} aria-hidden /> Nastavení modelů
+              </a>
+            }
+          >
+            <Dl
+              items={[
+                ['Aktivní demo profily providerů', <span className="num">{enabledProviders}/{demoSettings.providers.length}</span>],
+                ['Cloud / placená inference', `${demoSettings.allow_cloud_inference ? 'povoleno (demo)' : 'vypnuto'} / ${demoSettings.allow_paid_inference ? 'povoleno (demo)' : 'vypnuto'}`],
+                ['Výchozí teplota rozhodování', <span className="mono">{demoSettings.decision_temperature}</span>],
+                ['Skutečná spotřeba tokenů / náklady', val(null)],
+              ]}
+            />
+            <p className="help">
+              Historie běhů existuje pouze v paměti / <code>sessionStorage</code> této karty prohlížeče; po zavření karty se neuchovává.
+            </p>
+            <div className="actions">
+              {!confirmReset ? (
+                <button type="button" className="btn danger" disabled={active} onClick={() => setConfirmReset(true)}>
+                  <Trash size={16} aria-hidden /> Resetovat demo data
+                </button>
+              ) : (
+                <>
+                  <span className="help">Vymaže pouze demo data této aplikace (<code>cfai.ui</code> a <code>cfai.mock</code>).</span>
+                  <button type="button" className="btn danger" onClick={() => void doReset()}>Potvrdit reset demo dat</button>
+                  <button type="button" className="btn" onClick={() => setConfirmReset(false)}>Zrušit</button>
+                </>
+              )}
+            </div>
+            {active && <p className="help">Během aktivního běhu nelze demo data resetovat. Nejprve běh zastavte nebo dokončete.</p>}
+          </Panel>
+        ) : (
+          <Panel
+            title="Postup práce v CampusFlow"
+            actions={
+              <a className="btn" href="#/settings">
+                <SlidersHorizontal size={16} aria-hidden /> Nastavení modelů
+              </a>
+            }
+          >
+            <ol className="plain" style={{ display: 'grid', gap: 8 }}>
+              <li><strong>1. Nahrajte dataset</strong> v části <a href="#/datasets">Datasety</a> (hotový ZIP nebo vlastní PDF sylaby).</li>
+              <li><strong>2. Zkontrolujte místní model</strong> v části <a href="#/settings">Nastavení</a> (Ollama).</li>
+              <li><strong>3. Spusťte plánování</strong> v části <a href="#/planning">Plánování</a> a prohlédněte výsledný rozvrh i export.</li>
+            </ol>
+            <div className="actions">
+              <a className="btn primary" href={ds ? '#/planning' : '#/datasets'}>
+                {ds ? 'Pokračovat na Plánování' : 'Nahrát dataset'} <ArrowRight size={16} aria-hidden />
+              </a>
+            </div>
+          </Panel>
+        )}
       </div>
     </div>
   );
