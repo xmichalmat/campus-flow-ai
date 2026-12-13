@@ -1,6 +1,6 @@
 # CampusFlow AI Update 1.1 · persistent checkpoint
 
-- UTC checkpoint: 2026-12-13T12:54:06+00:00
+- UTC checkpoint: 2026-12-13T12:55:25+00:00
 - Agent: Codex. No successor transition yet.
 - Workspace: /Users/xmatonoh/campus-flow-ai (original checkout, no linked worktrees).
 - Current branch: update/1.1-user-data-llm, created from main 444ffc8c3fd37565fb240d353631f29b478ba50c (origin/main 4b9bf84b66f2363ca73e83b4d81f370df5c3debc). The workspace had no staged or unstaged tracked changes. Only TASK.md was user-untracked. Existing ignored assets: .local/app, two Python environments, build/egg metadata, ui/node_modules, ui/dist, and .DS_Store entries. Preserve all. Source refs: engine a9510f6c3a90fb196172f57d0642b0179f8416f2, ui 564764a89a8cf6dc383206edf90cc55273e93e40, format-prepper 0406939566542f05e058850f1a20c9f1b420c6b8, integration/full-application 444ffc8c3fd37565fb240d353631f29b478ba50c.
@@ -8,3 +8,14 @@
 - M0: complete subject to normal commit. Active next: M1 interface inspection and baseline regression, using isolated job state. Run `git status --short --branch` then read backend/router/parser/UI sources and verify pytest/Node prerequisites.
 - Pending: M2–M7, U01–U12 unverified. No private 113-PDF ZIP attached. Use synthetic fixtures unless the operator supplies the archive.
 - Processes and disposable jobs: none. Tests not yet run. No push. Safe to resume by reading TASK.md and this file, then running git status --short --branch and git log -5 --oneline.
+
+## M1 baseline regression about to run
+- M0 checkpoint: 339a6b9c0a3db680e52c49a0ad262af2283ac9c8. Main and component refs unchanged.
+- Logs and disposable pytest/build output: /Users/xmatonoh/campus-flow-ai/.local/update-1.1-verification/baseline/. Never use .local/app. Runner writes per-suite PID files and .exit markers. Inspect with `ls .local/update-1.1-verification/baseline`, `cat .../*.exit`, and `kill -0 <listed PID>`. A missing marker is indeterminate.
+- Commands next: engine .venv/bin/python -P -m pytest -q -p no:cacheprovider with PYTHONPATH=src; component .venv/bin/python -m pytest -o addopts= -q -p no:cacheprovider from component root; npm --prefix ui test; tsc --noEmit and vite build with a new output directory outside ui/dist. Both pytest basetemp paths are isolated. Set PYTHONDONTWRITEBYTECODE=1.
+
+## M1 verified baseline, ready for M2
+- Four baseline suites exited 0 (baseline/*.exit). Engine/backend 99 passed, 8 skipped due absent private reference data, one existing Starlette warning. Parser 46 passed. UI 31 passed in 7 files. TypeScript + Vite production build passed with existing bundle size notice. Recorded PIDs have exited; no servers started. Original demo ZIP 8bcf655f380b78f475562d1f174ed57849453933b704ecabe45ff07e577f6431, manifest 5b3b4b3abf1a33d5163fe5b4b1c351f96a746acc70750afd11703c15f9756f10, unchanged.
+- Inspected HTTP v1 source: Host/Origin/auth guard, writer roles, canonical import, signed H68 checkpoints and journal; current provider aliases share GET-only Ollama inventory. Existing manager holds one lock/worker slot, ephemeral preparation task shares slot only for live samples. H68 uses ModelSpec map and policy/transport; both owner inference and semantic/preference calls explicitly prohibit external data. FreeTierPolicy eligibility dates expired, account evidence absent; never contact cloud providers or relax runtime policy based on a key. Audit current shared adapter, registry and renderer for safe reuse.
+- Parser has batch/parse, review/apply-review, validate/export, demo/reuse and validate-package. Supplementary input is actual CSV/JSON set under component data/demo/input, loaded by importer/supplementary.py. Existing guided demo is ephemeral and hardcodes its manifest identity; leave that workflow intact and add distinct durable own jobs. No original 113-PDF ZIP attached. Existing .local/app and user environments remain untouched.
+- M1 complete. Next: implement M2 in src/campusflow/http_backend/settings.py, wire authorized endpoints in api.py, add settings screen backed by those endpoints and tests. Use revisioned safe config in private state, immutable credential-reference files, atomic config write, startup bootstrap from host model mappings, no plaintext in responses. After M2 tests commit a checkpoint. U01 baseline only, U02–U12 pending.
