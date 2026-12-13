@@ -1,0 +1,445 @@
+{
+  "schema_version": "course_draft/1.0",
+  "draft_id": "doc_34cdaa71b970:MOCK-128277",
+  "source_document_id": "doc_34cdaa71b970",
+  "source_filename": "MOCK-128277.pdf",
+  "source_sha256": "34cdaa71b970219b29f5c3d4ed69f97af0ee9648091ed17f03312a34eee6b27c",
+  "course_code": {
+    "value": "MOCK-128277",
+    "classification": "observed",
+    "unit": null,
+    "evidence": [
+      {
+        "document_id": "doc_34cdaa71b970",
+        "filename": "MOCK-128277.pdf",
+        "sha256": "34cdaa71b970219b29f5c3d4ed69f97af0ee9648091ed17f03312a34eee6b27c",
+        "page": 1,
+        "excerpt": "Kód předmětu: MOCK-128277",
+        "table_index": null
+      }
+    ],
+    "transformation_rule": null,
+    "review_status": "unreviewed",
+    "notes": null,
+    "llm_confidence": null,
+    "alternatives": []
+  },
+  "course_name": {
+    "value": "Daňové teorie",
+    "classification": "observed",
+    "unit": null,
+    "evidence": [
+      {
+        "document_id": "doc_34cdaa71b970",
+        "filename": "MOCK-128277.pdf",
+        "sha256": "34cdaa71b970219b29f5c3d4ed69f97af0ee9648091ed17f03312a34eee6b27c",
+        "page": 1,
+        "excerpt": "Daňové teorie",
+        "table_index": null
+      }
+    ],
+    "transformation_rule": null,
+    "review_status": "unreviewed",
+    "notes": null,
+    "llm_confidence": null,
+    "alternatives": []
+  },
+  "credits": {
+    "value": 5,
+    "classification": "observed",
+    "unit": null,
+    "evidence": [
+      {
+        "document_id": "doc_34cdaa71b970",
+        "filename": "MOCK-128277.pdf",
+        "sha256": "34cdaa71b970219b29f5c3d4ed69f97af0ee9648091ed17f03312a34eee6b27c",
+        "page": 1,
+        "excerpt": "Kreditové ohodnocení: 5 ECTS",
+        "table_index": null
+      }
+    ],
+    "transformation_rule": null,
+    "review_status": "unreviewed",
+    "notes": null,
+    "llm_confidence": null,
+    "alternatives": []
+  },
+  "academic_context": {
+    "value": null,
+    "classification": "missing",
+    "unit": null,
+    "evidence": [],
+    "transformation_rule": null,
+    "review_status": "unreviewed",
+    "notes": null,
+    "llm_confidence": null,
+    "alternatives": []
+  },
+  "priorities": [],
+  "components": [
+    {
+      "component_id": "comp-1",
+      "activity_type": {
+        "value": "exercise",
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_34cdaa71b970",
+            "filename": "MOCK-128277.pdf",
+            "sha256": "34cdaa71b970219b29f5c3d4ed69f97af0ee9648091ed17f03312a34eee6b27c",
+            "page": 1,
+            "excerpt": "Cvičení — 1 blok(y) týdně na paralelku",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "teacher_refs": {
+        "value": [
+          "T-0001"
+        ],
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_34cdaa71b970",
+            "filename": "MOCK-128277.pdf",
+            "sha256": "34cdaa71b970219b29f5c3d4ed69f97af0ee9648091ed17f03312a34eee6b27c",
+            "page": 1,
+            "excerpt": "Vyučující: T-0001",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "room_type": {
+        "value": "BASIC",
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_34cdaa71b970",
+            "filename": "MOCK-128277.pdf",
+            "sha256": "34cdaa71b970219b29f5c3d4ed69f97af0ee9648091ed17f03312a34eee6b27c",
+            "page": 1,
+            "excerpt": "typ prostoru: běžná učebna",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "room_equipment_requirements": {
+        "value": null,
+        "classification": "missing",
+        "unit": null,
+        "evidence": [],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "frequency": {
+        "value": 1,
+        "classification": "observed",
+        "unit": "per_week",
+        "evidence": [
+          {
+            "document_id": "doc_34cdaa71b970",
+            "filename": "MOCK-128277.pdf",
+            "sha256": "34cdaa71b970219b29f5c3d4ed69f97af0ee9648091ed17f03312a34eee6b27c",
+            "page": 1,
+            "excerpt": "1 blok(y) týdně",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "duration": {
+        "value": 75,
+        "classification": "observed",
+        "unit": "minutes",
+        "evidence": [
+          {
+            "document_id": "doc_34cdaa71b970",
+            "filename": "MOCK-128277.pdf",
+            "sha256": "34cdaa71b970219b29f5c3d4ed69f97af0ee9648091ed17f03312a34eee6b27c",
+            "page": 1,
+            "excerpt": "délka bloku 75 min",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "section_count": {
+        "value": 1,
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_34cdaa71b970",
+            "filename": "MOCK-128277.pdf",
+            "sha256": "34cdaa71b970219b29f5c3d4ed69f97af0ee9648091ed17f03312a34eee6b27c",
+            "page": 1,
+            "excerpt": "počet paralelek: 1",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "student_count": {
+        "value": null,
+        "classification": "missing",
+        "unit": null,
+        "evidence": [],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "distinct_days": {
+        "value": false,
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_34cdaa71b970",
+            "filename": "MOCK-128277.pdf",
+            "sha256": "34cdaa71b970219b29f5c3d4ed69f97af0ee9648091ed17f03312a34eee6b27c",
+            "page": 1,
+            "excerpt": "Různé dny nejsou vyžadovány.",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "weekly_contact_minutes": {
+        "value": null,
+        "classification": "missing",
+        "unit": null,
+        "evidence": [],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      }
+    },
+    {
+      "component_id": "comp-2",
+      "activity_type": {
+        "value": "lecture",
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_34cdaa71b970",
+            "filename": "MOCK-128277.pdf",
+            "sha256": "34cdaa71b970219b29f5c3d4ed69f97af0ee9648091ed17f03312a34eee6b27c",
+            "page": 1,
+            "excerpt": "Přednáška — 2 blok(y) týdně na paralelku",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "teacher_refs": {
+        "value": [
+          "T-0004"
+        ],
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_34cdaa71b970",
+            "filename": "MOCK-128277.pdf",
+            "sha256": "34cdaa71b970219b29f5c3d4ed69f97af0ee9648091ed17f03312a34eee6b27c",
+            "page": 1,
+            "excerpt": "Vyučující: T-0004",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "room_type": {
+        "value": "BASIC",
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_34cdaa71b970",
+            "filename": "MOCK-128277.pdf",
+            "sha256": "34cdaa71b970219b29f5c3d4ed69f97af0ee9648091ed17f03312a34eee6b27c",
+            "page": 1,
+            "excerpt": "typ prostoru: běžná učebna",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "room_equipment_requirements": {
+        "value": null,
+        "classification": "missing",
+        "unit": null,
+        "evidence": [],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "frequency": {
+        "value": 2,
+        "classification": "observed",
+        "unit": "per_week",
+        "evidence": [
+          {
+            "document_id": "doc_34cdaa71b970",
+            "filename": "MOCK-128277.pdf",
+            "sha256": "34cdaa71b970219b29f5c3d4ed69f97af0ee9648091ed17f03312a34eee6b27c",
+            "page": 1,
+            "excerpt": "2 blok(y) týdně",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "duration": {
+        "value": 75,
+        "classification": "observed",
+        "unit": "minutes",
+        "evidence": [
+          {
+            "document_id": "doc_34cdaa71b970",
+            "filename": "MOCK-128277.pdf",
+            "sha256": "34cdaa71b970219b29f5c3d4ed69f97af0ee9648091ed17f03312a34eee6b27c",
+            "page": 1,
+            "excerpt": "délka bloku 75 min",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "section_count": {
+        "value": 1,
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_34cdaa71b970",
+            "filename": "MOCK-128277.pdf",
+            "sha256": "34cdaa71b970219b29f5c3d4ed69f97af0ee9648091ed17f03312a34eee6b27c",
+            "page": 1,
+            "excerpt": "počet paralelek: 1",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "student_count": {
+        "value": null,
+        "classification": "missing",
+        "unit": null,
+        "evidence": [],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "distinct_days": {
+        "value": true,
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_34cdaa71b970",
+            "filename": "MOCK-128277.pdf",
+            "sha256": "34cdaa71b970219b29f5c3d4ed69f97af0ee9648091ed17f03312a34eee6b27c",
+            "page": 1,
+            "excerpt": "Bloky musí být v různých dnech.",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "weekly_contact_minutes": {
+        "value": null,
+        "classification": "missing",
+        "unit": null,
+        "evidence": [],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      }
+    }
+  ],
+  "extraction_status": "extracted",
+  "review_status": "unreviewed",
+  "validation_status": "valid",
+  "readiness_status": "needs_context",
+  "prompt_version": "1.2.2",
+  "model_id": "qwen3.5:9b",
+  "warnings": [],
+  "audit_trail": []
+}

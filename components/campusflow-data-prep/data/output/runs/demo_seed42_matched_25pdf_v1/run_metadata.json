@@ -1,0 +1,144 @@
+{
+  "run_id": "demo_seed42_matched_25pdf_v1",
+  "created_at_utc": "2026-12-13T09:30:47.926381+00:00",
+  "scenario_name": "small/seed-42-matched",
+  "provider": "ollama",
+  "model": "qwen3.5:9b",
+  "prompt_version": "1.2.2",
+  "schema_version": "course_draft/1.0",
+  "requested_temperature": 0.01,
+  "concurrency": 1,
+  "config": {
+    "llm": {
+      "provider": "ollama",
+      "base_url": "http://127.0.0.1:11434",
+      "model": "qwen3.5:9b",
+      "temperature": 0.01,
+      "timeout_seconds": 120.0,
+      "max_retries": 2,
+      "max_output_tokens": 4096,
+      "api_key_env": "[REDACTED]",
+      "supports_temperature": null
+    },
+    "execution": {
+      "concurrency": 1,
+      "allow_paid_api": false,
+      "allow_cloud_processing": false
+    },
+    "limits": {
+      "max_file_size_bytes": 26214400,
+      "max_pages": 100,
+      "max_output_chars": 200000,
+      "min_chars_per_page_for_text": 25
+    },
+    "storage": {
+      "runs_dir": "data/output/runs"
+    },
+    "prompt": {
+      "path": "prompts/course_extraction_v1.md",
+      "version": "1.2.2"
+    }
+  },
+  "input_files": [
+    {
+      "filename": "MOCK-117559.pdf",
+      "sha256": "505a3c650bfa13ee833e6a1e8f8f37b6dda70450f31545e988f9bffef6cf2c62"
+    },
+    {
+      "filename": "MOCK-122105.pdf",
+      "sha256": "c0cb55cd947b0a9da7a44da0d3105281617f5b91af40d4661bfb24be7bdb3827"
+    },
+    {
+      "filename": "MOCK-122107.pdf",
+      "sha256": "81353f547296e6435fe366a25ca63761e1380203c10dc0a2fde44065582801e8"
+    },
+    {
+      "filename": "MOCK-122108.pdf",
+      "sha256": "539a1f8b40e0580bd706c6b7fb61ddf7e492c4851450ba19bbbd011f7b9df6e0"
+    },
+    {
+      "filename": "MOCK-122117.pdf",
+      "sha256": "23b0d92e3655746bf2e7272621f33a3d8e1e7e3f25f6cab35c90cd194447455f"
+    },
+    {
+      "filename": "MOCK-122118.pdf",
+      "sha256": "16bed41c618db1556908aa498a9f51c2d6936b204eafdab2f7ae1dcc2c1c6c5e"
+    },
+    {
+      "filename": "MOCK-124341.pdf",
+      "sha256": "7b794780ef5cd5714692d62abdfa5181754b3864832c7549ac683426efd95015"
+    },
+    {
+      "filename": "MOCK-125268.pdf",
+      "sha256": "78fdd596250ddda64e0effd077cdba0a10f3443ce51d18813e92c2fe2824b4c8"
+    },
+    {
+      "filename": "MOCK-125271.pdf",
+      "sha256": "99e229b8bcb4af60ab331d6aa200d98321b88f79a44b57f9d9882cf8c7b35d30"
+    },
+    {
+      "filename": "MOCK-125962.pdf",
+      "sha256": "794d72f3366bec466f618049ea7fee03662d00c2dfe11ef0daedace0a8ff27a6"
+    },
+    {
+      "filename": "MOCK-125990.pdf",
+      "sha256": "bc51b48421315fd30edc920f95876a62de7ed8349ae978ee01a7c43f217eca52"
+    },
+    {
+      "filename": "MOCK-126193.pdf",
+      "sha256": "7ab8e5bd94e490aba286a40727ef016c0f82cc9d489294fa99b3d5348b30796b"
+    },
+    {
+      "filename": "MOCK-128277.pdf",
+      "sha256": "34cdaa71b970219b29f5c3d4ed69f97af0ee9648091ed17f03312a34eee6b27c"
+    },
+    {
+      "filename": "MOCK-128282.pdf",
+      "sha256": "6d81980f2aa18caea0f368e1be0df97240e527ff41f08f07568e3cfcfe3409bb"
+    },
+    {
+      "filename": "MOCK-154525.pdf",
+      "sha256": "f284a80697f3730a5f907165f8959724f6ea64cd543335b78e6f91a1eb13f9cb"
+    },
+    {
+      "filename": "MOCK-154527.pdf",
+      "sha256": "50e04de259a460ba6f756719870a34a8a34623e9f6b20ee1e44a5c167fa87bc4"
+    },
+    {
+      "filename": "MOCK-154529.pdf",
+      "sha256": "f986844fee334d4b712673fac83c961fc8034cce81151783ab9a74ba563f2a8a"
+    },
+    {
+      "filename": "MOCK-154548.pdf",
+      "sha256": "32c438993556dab915d3205ae23cba77ac277d83e3bb42aa4ec2da25eb2afc1d"
+    },
+    {
+      "filename": "MOCK-167458.pdf",
+      "sha256": "6069b88515d71f6ad2b8656e220831de04667ae6afba6e37982733fc9eb45726"
+    },
+    {
+      "filename": "MOCK-167460.pdf",
+      "sha256": "5e02bb11a85fa0650b0148d07be260c3fbed48a624eaa796a6468273b8a521d3"
+    },
+    {
+      "filename": "MOCK-20875.pdf",
+      "sha256": "0eb6eddd497912df459af78ed06ed5a35fd13f1e1fbfbf61daf1a295af5e768d"
+    },
+    {
+      "filename": "MOCK-21059.pdf",
+      "sha256": "b633beb9dbed48c2804b70c9b8e7fcb9e24b7ed7c3608580e8868d18f5469c60"
+    },
+    {
+      "filename": "MOCK-30810.pdf",
+      "sha256": "8209a2a12ba8d73265597267375ee64c8786ef8d3402f051da9ded358b66ce9a"
+    },
+    {
+      "filename": "MOCK-41845.pdf",
+      "sha256": "7c07a19f15ff11fc026fd62cd51819b3969068d0386a9377984ba95bc43576bd"
+    },
+    {
+      "filename": "MOCK-45511.pdf",
+      "sha256": "3326c1cd90be883e02e2e3d4179eb8f638b4f3fb6be11fe0ee109ed442c8ce34"
+    }
+  ]
+}

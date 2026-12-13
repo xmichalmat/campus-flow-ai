@@ -1,0 +1,44 @@
+{
+  "document_id": "doc_794d72f3366b",
+  "original_filename": "MOCK-125962.pdf",
+  "sha256": "794d72f3366bec466f618049ea7fee03662d00c2dfe11ef0daedace0a8ff27a6",
+  "page_count": 1,
+  "status": "ok",
+  "status_reason": null,
+  "normalized_text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nInformační list předmětu\nKonstrukce nábytku I\nIdentifikátor: MOCK-125962 • Kreditová hodnota: 5 ECTS\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor\n/ paralelka\nPřednáška 2 75 1 T-0003 běžná učebna\nPřednáška: výuka v různých dnech povinná\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-125962 | 1\n[[TABLE page=1 index=0]]\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor / paralelka\nPřednáška 2 75 1 T-0003 běžná učebna",
+  "segments": [
+    {
+      "segment_index": 0,
+      "start_page": 1,
+      "end_page": 1,
+      "text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nInformační list předmětu\nKonstrukce nábytku I\nIdentifikátor: MOCK-125962 • Kreditová hodnota: 5 ECTS\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor\n/ paralelka\nPřednáška 2 75 1 T-0003 běžná učebna\nPřednáška: výuka v různých dnech povinná\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-125962 | 1\n[[TABLE page=1 index=0]]\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor / paralelka\nPřednáška 2 75 1 T-0003 běžná učebna",
+      "table_summaries": [
+        "[[TABLE page=1 index=0]]\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor / paralelka\nPřednáška 2 75 1 T-0003 běžná učebna"
+      ]
+    }
+  ],
+  "likely_multi_course": false,
+  "pages": [
+    {
+      "page": 1,
+      "text": "CAMPUSFLOW / TESTOVACÍ KATALOG\nInformační list předmětu\nKonstrukce nábytku I\nIdentifikátor: MOCK-125962 • Kreditová hodnota: 5 ECTS\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor\n/ paralelka\nPřednáška 2 75 1 T-0003 běžná učebna\nPřednáška: výuka v různých dnech povinná\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-125962 | 1",
+      "char_count": 304,
+      "tables": [
+        {
+          "page": 1,
+          "table_index": 0,
+          "rows": [
+            [
+              "Forma Bloků / týden Min / blok Paralelky Vyučující Prostor / paralelka"
+            ],
+            [
+              "Přednáška 2 75 1 T-0003 běžná učebna"
+            ]
+          ]
+        }
+      ],
+      "has_images": false,
+      "is_low_text": false
+    }
+  ]
+}

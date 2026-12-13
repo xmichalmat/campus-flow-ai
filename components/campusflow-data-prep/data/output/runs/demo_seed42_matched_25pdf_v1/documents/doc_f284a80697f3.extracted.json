@@ -1,0 +1,25 @@
+{
+  "document_id": "doc_f284a80697f3",
+  "original_filename": "MOCK-154525.pdf",
+  "source_path": "data/demo/input/syllabi/MOCK-154525.pdf",
+  "sha256": "f284a80697f3730a5f907165f8959724f6ea64cd543335b78e6f91a1eb13f9cb",
+  "file_size_bytes": 44432,
+  "page_count": 1,
+  "status": "ok",
+  "status_reason": null,
+  "pages": [
+    {
+      "page": 1,
+      "text": "CAMPUSFLOW / TESTOVACÍ KATALOG\nCourse information sheet\nMechanické technologie\nCourse code: MOCK-154525 / Credit value: 5 ECTS\nTeaching organisation Planning requirements\nExercise — 1 session(s) per week per section, Exercise: Instructor: T-0004; sections: 1;\neach 75 min. room: general classroom.\nNo separate-day requirement.\nLecture — 2 session(s) per week per section,\neach 75 min. Lecture: Instructor: T-0005; sections: 1;\nroom: general classroom.\nSessions must take place on different days.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-154525 | 1",
+      "char_count": 492,
+      "tables": [],
+      "has_images": false,
+      "is_low_text": false
+    }
+  ],
+  "total_chars": 492,
+  "low_text_pages": [],
+  "detected_languages": [
+    "en"
+  ]
+}

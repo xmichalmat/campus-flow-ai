@@ -1,0 +1,29 @@
+{
+  "document_id": "doc_0eb6eddd4979",
+  "original_filename": "MOCK-20875.pdf",
+  "sha256": "0eb6eddd497912df459af78ed06ed5a35fd13f1e1fbfbf61daf1a295af5e768d",
+  "page_count": 1,
+  "status": "ok",
+  "status_reason": null,
+  "normalized_text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nSylabus / popis předmětu\nCAD vizualizace I\nKód předmětu: MOCK-20875\nKreditové ohodnocení: 6 ECTS\nRozsah a organizace kontaktní výuky\nPřednáška — 2 blok(y) týdně na paralelku, délka bloku 75 min.\nVyučující: T-0006; počet paralelek: 1; typ prostoru: běžná učebna.\nBloky musí být v různých dnech.\nPoznámka: kreditová zátěž zahrnuje i samostatnou práci. Záznam neuvádí termíny rozvrhu.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-20875 | 1",
+  "segments": [
+    {
+      "segment_index": 0,
+      "start_page": 1,
+      "end_page": 1,
+      "text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nSylabus / popis předmětu\nCAD vizualizace I\nKód předmětu: MOCK-20875\nKreditové ohodnocení: 6 ECTS\nRozsah a organizace kontaktní výuky\nPřednáška — 2 blok(y) týdně na paralelku, délka bloku 75 min.\nVyučující: T-0006; počet paralelek: 1; typ prostoru: běžná učebna.\nBloky musí být v různých dnech.\nPoznámka: kreditová zátěž zahrnuje i samostatnou práci. Záznam neuvádí termíny rozvrhu.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-20875 | 1",
+      "table_summaries": []
+    }
+  ],
+  "likely_multi_course": false,
+  "pages": [
+    {
+      "page": 1,
+      "text": "CAMPUSFLOW / TESTOVACÍ KATALOG\nSylabus / popis předmětu\nCAD vizualizace I\nKód předmětu: MOCK-20875\nKreditové ohodnocení: 6 ECTS\nRozsah a organizace kontaktní výuky\nPřednáška — 2 blok(y) týdně na paralelku, délka bloku 75 min.\nVyučující: T-0006; počet paralelek: 1; typ prostoru: běžná učebna.\nBloky musí být v různých dnech.\nPoznámka: kreditová zátěž zahrnuje i samostatnou práci. Záznam neuvádí termíny rozvrhu.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-20875 | 1",
+      "char_count": 417,
+      "tables": [],
+      "has_images": false,
+      "is_low_text": false
+    }
+  ]
+}

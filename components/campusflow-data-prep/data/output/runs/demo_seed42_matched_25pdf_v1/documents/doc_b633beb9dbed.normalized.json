@@ -1,0 +1,44 @@
+{
+  "document_id": "doc_b633beb9dbed",
+  "original_filename": "MOCK-21059.pdf",
+  "sha256": "b633beb9dbed48c2804b70c9b8e7fcb9e24b7ed7c3608580e8868d18f5469c60",
+  "page_count": 1,
+  "status": "ok",
+  "status_reason": null,
+  "normalized_text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nInformační list předmětu\nVýroba nábytku v CAD/CAM\nIdentifikátor: MOCK-21059 • Kreditová hodnota: 3 ECTS\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor\n/ paralelka\nPřednáška 2 75 1 T-0006 běžná učebna\nPřednáška: výuka v různých dnech povinná\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-21059 | 1\n[[TABLE page=1 index=0]]\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor / paralelka\nPřednáška 2 75 1 T-0006 běžná učebna",
+  "segments": [
+    {
+      "segment_index": 0,
+      "start_page": 1,
+      "end_page": 1,
+      "text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nInformační list předmětu\nVýroba nábytku v CAD/CAM\nIdentifikátor: MOCK-21059 • Kreditová hodnota: 3 ECTS\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor\n/ paralelka\nPřednáška 2 75 1 T-0006 běžná učebna\nPřednáška: výuka v různých dnech povinná\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-21059 | 1\n[[TABLE page=1 index=0]]\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor / paralelka\nPřednáška 2 75 1 T-0006 běžná učebna",
+      "table_summaries": [
+        "[[TABLE page=1 index=0]]\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor / paralelka\nPřednáška 2 75 1 T-0006 běžná učebna"
+      ]
+    }
+  ],
+  "likely_multi_course": false,
+  "pages": [
+    {
+      "page": 1,
+      "text": "CAMPUSFLOW / TESTOVACÍ KATALOG\nInformační list předmětu\nVýroba nábytku v CAD/CAM\nIdentifikátor: MOCK-21059 • Kreditová hodnota: 3 ECTS\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor\n/ paralelka\nPřednáška 2 75 1 T-0006 běžná učebna\nPřednáška: výuka v různých dnech povinná\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-21059 | 1",
+      "char_count": 305,
+      "tables": [
+        {
+          "page": 1,
+          "table_index": 0,
+          "rows": [
+            [
+              "Forma Bloků / týden Min / blok Paralelky Vyučující Prostor / paralelka"
+            ],
+            [
+              "Přednáška 2 75 1 T-0006 běžná učebna"
+            ]
+          ]
+        }
+      ],
+      "has_images": false,
+      "is_low_text": false
+    }
+  ]
+}

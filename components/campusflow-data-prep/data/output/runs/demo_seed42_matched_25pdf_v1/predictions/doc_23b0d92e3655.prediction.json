@@ -1,0 +1,310 @@
+{
+  "bundle": {
+    "schema_version": "course_draft/1.0",
+    "source_document_id": "doc_23b0d92e3655",
+    "source_filename": "MOCK-122117.pdf",
+    "source_sha256": "23b0d92e3655746bf2e7272621f33a3d8e1e7e3f25f6cab35c90cd194447455f",
+    "extraction_status": "extracted",
+    "status_reason": null,
+    "courses": [
+      {
+        "schema_version": "course_draft/1.0",
+        "draft_id": "doc_23b0d92e3655:MOCK-122117",
+        "source_document_id": "doc_23b0d92e3655",
+        "source_filename": "MOCK-122117.pdf",
+        "source_sha256": "23b0d92e3655746bf2e7272621f33a3d8e1e7e3f25f6cab35c90cd194447455f",
+        "course_code": {
+          "value": "MOCK-122117",
+          "classification": "observed",
+          "unit": null,
+          "evidence": [
+            {
+              "document_id": "doc_23b0d92e3655",
+              "filename": "MOCK-122117.pdf",
+              "sha256": "23b0d92e3655746bf2e7272621f33a3d8e1e7e3f25f6cab35c90cd194447455f",
+              "page": 1,
+              "excerpt": "Kód předmětu: MOCK-122117",
+              "table_index": null
+            }
+          ],
+          "transformation_rule": null,
+          "review_status": "unreviewed",
+          "notes": null,
+          "llm_confidence": null,
+          "alternatives": []
+        },
+        "course_name": {
+          "value": "Odborný jazyk 1 – angličtina",
+          "classification": "observed",
+          "unit": null,
+          "evidence": [
+            {
+              "document_id": "doc_23b0d92e3655",
+              "filename": "MOCK-122117.pdf",
+              "sha256": "23b0d92e3655746bf2e7272621f33a3d8e1e7e3f25f6cab35c90cd194447455f",
+              "page": 1,
+              "excerpt": "Odborný jazyk 1 – angličtina",
+              "table_index": null
+            }
+          ],
+          "transformation_rule": null,
+          "review_status": "unreviewed",
+          "notes": null,
+          "llm_confidence": null,
+          "alternatives": []
+        },
+        "credits": {
+          "value": 5,
+          "classification": "observed",
+          "unit": null,
+          "evidence": [
+            {
+              "document_id": "doc_23b0d92e3655",
+              "filename": "MOCK-122117.pdf",
+              "sha256": "23b0d92e3655746bf2e7272621f33a3d8e1e7e3f25f6cab35c90cd194447455f",
+              "page": 1,
+              "excerpt": "Kreditové ohodnocení: 5 ECTS",
+              "table_index": null
+            }
+          ],
+          "transformation_rule": null,
+          "review_status": "unreviewed",
+          "notes": null,
+          "llm_confidence": null,
+          "alternatives": []
+        },
+        "academic_context": {
+          "value": null,
+          "classification": "missing",
+          "unit": null,
+          "evidence": [],
+          "transformation_rule": null,
+          "review_status": "unreviewed",
+          "notes": null,
+          "llm_confidence": null,
+          "alternatives": []
+        },
+        "priorities": [],
+        "components": [
+          {
+            "component_id": "comp-1",
+            "activity_type": {
+              "value": "lecture",
+              "classification": "derived",
+              "unit": null,
+              "evidence": [
+                {
+                  "document_id": "doc_23b0d92e3655",
+                  "filename": "MOCK-122117.pdf",
+                  "sha256": "23b0d92e3655746bf2e7272621f33a3d8e1e7e3f25f6cab35c90cd194447455f",
+                  "page": 1,
+                  "excerpt": "Přednáška — 2 blok(y) týdně na paralelku, délka bloku 75 min.",
+                  "table_index": null
+                }
+              ],
+              "transformation_rule": "Czech label 'Přednáška' maps to 'lecture'",
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "teacher_refs": {
+              "value": [
+                "T-0002"
+              ],
+              "classification": "observed",
+              "unit": null,
+              "evidence": [
+                {
+                  "document_id": "doc_23b0d92e3655",
+                  "filename": "MOCK-122117.pdf",
+                  "sha256": "23b0d92e3655746bf2e7272621f33a3d8e1e7e3f25f6cab35c90cd194447455f",
+                  "page": 1,
+                  "excerpt": "Vyučující: T-0002",
+                  "table_index": null
+                }
+              ],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "room_type": {
+              "value": "BASIC",
+              "classification": "derived",
+              "unit": null,
+              "evidence": [
+                {
+                  "document_id": "doc_23b0d92e3655",
+                  "filename": "MOCK-122117.pdf",
+                  "sha256": "23b0d92e3655746bf2e7272621f33a3d8e1e7e3f25f6cab35c90cd194447455f",
+                  "page": 1,
+                  "excerpt": "typ prostoru: běžná učebna.",
+                  "table_index": null
+                }
+              ],
+              "transformation_rule": "Czech label 'běžná učebna' maps to 'BASIC'",
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "room_equipment_requirements": {
+              "value": null,
+              "classification": "missing",
+              "unit": null,
+              "evidence": [],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "frequency": {
+              "value": 2,
+              "classification": "observed",
+              "unit": "per_week",
+              "evidence": [
+                {
+                  "document_id": "doc_23b0d92e3655",
+                  "filename": "MOCK-122117.pdf",
+                  "sha256": "23b0d92e3655746bf2e7272621f33a3d8e1e7e3f25f6cab35c90cd194447455f",
+                  "page": 1,
+                  "excerpt": "2 blok(y) týdně",
+                  "table_index": null
+                }
+              ],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "duration": {
+              "value": 75,
+              "classification": "observed",
+              "unit": "minutes",
+              "evidence": [
+                {
+                  "document_id": "doc_23b0d92e3655",
+                  "filename": "MOCK-122117.pdf",
+                  "sha256": "23b0d92e3655746bf2e7272621f33a3d8e1e7e3f25f6cab35c90cd194447455f",
+                  "page": 1,
+                  "excerpt": "délka bloku 75 min.",
+                  "table_index": null
+                }
+              ],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "section_count": {
+              "value": 1,
+              "classification": "observed",
+              "unit": null,
+              "evidence": [
+                {
+                  "document_id": "doc_23b0d92e3655",
+                  "filename": "MOCK-122117.pdf",
+                  "sha256": "23b0d92e3655746bf2e7272621f33a3d8e1e7e3f25f6cab35c90cd194447455f",
+                  "page": 1,
+                  "excerpt": "počet paralelek: 1",
+                  "table_index": null
+                }
+              ],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "student_count": {
+              "value": null,
+              "classification": "missing",
+              "unit": null,
+              "evidence": [],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "distinct_days": {
+              "value": true,
+              "classification": "observed",
+              "unit": null,
+              "evidence": [
+                {
+                  "document_id": "doc_23b0d92e3655",
+                  "filename": "MOCK-122117.pdf",
+                  "sha256": "23b0d92e3655746bf2e7272621f33a3d8e1e7e3f25f6cab35c90cd194447455f",
+                  "page": 1,
+                  "excerpt": "Bloky musí být v různých dnech.",
+                  "table_index": null
+                }
+              ],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "weekly_contact_minutes": {
+              "value": null,
+              "classification": "missing",
+              "unit": null,
+              "evidence": [],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            }
+          }
+        ],
+        "extraction_status": "extracted",
+        "review_status": "unreviewed",
+        "validation_status": "not_validated",
+        "readiness_status": "not_ready",
+        "prompt_version": "1.2.2",
+        "model_id": "qwen3.5:9b",
+        "warnings": [],
+        "audit_trail": []
+      }
+    ],
+    "warnings": []
+  },
+  "telemetry": {
+    "provider_name": "ollama",
+    "model_id": "qwen3.5:9b",
+    "prompt_version": "1.2.2",
+    "schema_version": "course_draft/1.0",
+    "attempts": 1,
+    "retries": 0,
+    "latency_ms": 42575.37562493235,
+    "parameters": {
+      "requested": {
+        "temperature": 0.01,
+        "max_output_tokens": 4096,
+        "response_format": "json"
+      },
+      "effective": {
+        "temperature": "unknown",
+        "max_output_tokens": "unknown",
+        "response_format": "json"
+      },
+      "unsupported_parameters": []
+    },
+    "usage": {
+      "prompt_tokens": 1427,
+      "completion_tokens": 397,
+      "total_tokens": 1824
+    },
+    "error_category": null,
+    "error_message": null,
+    "injection_warnings": []
+  }
+}

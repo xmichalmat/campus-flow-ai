@@ -1,0 +1,283 @@
+{
+  "bundle": {
+    "schema_version": "course_draft/1.0",
+    "source_document_id": "doc_b633beb9dbed",
+    "source_filename": "MOCK-21059.pdf",
+    "source_sha256": "b633beb9dbed48c2804b70c9b8e7fcb9e24b7ed7c3608580e8868d18f5469c60",
+    "extraction_status": "extracted",
+    "status_reason": null,
+    "courses": [
+      {
+        "schema_version": "course_draft/1.0",
+        "draft_id": "doc_b633beb9dbed:MOCK-21059",
+        "source_document_id": "doc_b633beb9dbed",
+        "source_filename": "MOCK-21059.pdf",
+        "source_sha256": "b633beb9dbed48c2804b70c9b8e7fcb9e24b7ed7c3608580e8868d18f5469c60",
+        "course_code": {
+          "value": "MOCK-21059",
+          "classification": "observed",
+          "unit": null,
+          "evidence": [
+            {
+              "document_id": "doc_b633beb9dbed",
+              "filename": "MOCK-21059.pdf",
+              "sha256": "b633beb9dbed48c2804b70c9b8e7fcb9e24b7ed7c3608580e8868d18f5469c60",
+              "page": 1,
+              "excerpt": "Identifikátor: MOCK-21059",
+              "table_index": null
+            }
+          ],
+          "transformation_rule": null,
+          "review_status": "unreviewed",
+          "notes": null,
+          "llm_confidence": null,
+          "alternatives": []
+        },
+        "course_name": {
+          "value": "Výroba nábytku v CAD/CAM",
+          "classification": "observed",
+          "unit": null,
+          "evidence": [
+            {
+              "document_id": "doc_b633beb9dbed",
+              "filename": "MOCK-21059.pdf",
+              "sha256": "b633beb9dbed48c2804b70c9b8e7fcb9e24b7ed7c3608580e8868d18f5469c60",
+              "page": 1,
+              "excerpt": "Výroba nábytku v CAD/CAM",
+              "table_index": null
+            }
+          ],
+          "transformation_rule": null,
+          "review_status": "unreviewed",
+          "notes": null,
+          "llm_confidence": null,
+          "alternatives": []
+        },
+        "credits": {
+          "value": 3,
+          "classification": "observed",
+          "unit": null,
+          "evidence": [
+            {
+              "document_id": "doc_b633beb9dbed",
+              "filename": "MOCK-21059.pdf",
+              "sha256": "b633beb9dbed48c2804b70c9b8e7fcb9e24b7ed7c3608580e8868d18f5469c60",
+              "page": 1,
+              "excerpt": "Kreditová hodnota: 3 ECTS",
+              "table_index": null
+            }
+          ],
+          "transformation_rule": null,
+          "review_status": "unreviewed",
+          "notes": null,
+          "llm_confidence": null,
+          "alternatives": []
+        },
+        "academic_context": {
+          "value": null,
+          "classification": "missing",
+          "unit": null,
+          "evidence": [],
+          "transformation_rule": null,
+          "review_status": "unreviewed",
+          "notes": null,
+          "llm_confidence": null,
+          "alternatives": []
+        },
+        "priorities": [],
+        "components": [
+          {
+            "component_id": "comp-1",
+            "activity_type": {
+              "value": "lecture",
+              "classification": "derived",
+              "unit": null,
+              "evidence": [],
+              "transformation_rule": "Přednáška -> lecture",
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "teacher_refs": {
+              "value": [
+                "T-0006"
+              ],
+              "classification": "observed",
+              "unit": null,
+              "evidence": [
+                {
+                  "document_id": "doc_b633beb9dbed",
+                  "filename": "MOCK-21059.pdf",
+                  "sha256": "b633beb9dbed48c2804b70c9b8e7fcb9e24b7ed7c3608580e8868d18f5469c60",
+                  "page": 1,
+                  "excerpt": "T-0006",
+                  "table_index": null
+                }
+              ],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "room_type": {
+              "value": "BASIC",
+              "classification": "derived",
+              "unit": null,
+              "evidence": [],
+              "transformation_rule": "běžná učebna -> BASIC",
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "room_equipment_requirements": {
+              "value": null,
+              "classification": "missing",
+              "unit": null,
+              "evidence": [],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "frequency": {
+              "value": 2,
+              "classification": "observed",
+              "unit": "per_week",
+              "evidence": [
+                {
+                  "document_id": "doc_b633beb9dbed",
+                  "filename": "MOCK-21059.pdf",
+                  "sha256": "b633beb9dbed48c2804b70c9b8e7fcb9e24b7ed7c3608580e8868d18f5469c60",
+                  "page": 1,
+                  "excerpt": "2",
+                  "table_index": null
+                }
+              ],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "duration": {
+              "value": 75,
+              "classification": "observed",
+              "unit": "minutes",
+              "evidence": [
+                {
+                  "document_id": "doc_b633beb9dbed",
+                  "filename": "MOCK-21059.pdf",
+                  "sha256": "b633beb9dbed48c2804b70c9b8e7fcb9e24b7ed7c3608580e8868d18f5469c60",
+                  "page": 1,
+                  "excerpt": "75",
+                  "table_index": null
+                }
+              ],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "section_count": {
+              "value": 1,
+              "classification": "observed",
+              "unit": null,
+              "evidence": [
+                {
+                  "document_id": "doc_b633beb9dbed",
+                  "filename": "MOCK-21059.pdf",
+                  "sha256": "b633beb9dbed48c2804b70c9b8e7fcb9e24b7ed7c3608580e8868d18f5469c60",
+                  "page": 1,
+                  "excerpt": "1",
+                  "table_index": null
+                }
+              ],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "student_count": {
+              "value": null,
+              "classification": "missing",
+              "unit": null,
+              "evidence": [],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "distinct_days": {
+              "value": true,
+              "classification": "derived",
+              "unit": null,
+              "evidence": [],
+              "transformation_rule": "Přednáška: výuka v různých dnech povinná",
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "weekly_contact_minutes": {
+              "value": null,
+              "classification": "missing",
+              "unit": null,
+              "evidence": [],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            }
+          }
+        ],
+        "extraction_status": "extracted",
+        "review_status": "unreviewed",
+        "validation_status": "not_validated",
+        "readiness_status": "not_ready",
+        "prompt_version": "1.2.2",
+        "model_id": "qwen3.5:9b",
+        "warnings": [],
+        "audit_trail": []
+      }
+    ],
+    "warnings": []
+  },
+  "telemetry": {
+    "provider_name": "ollama",
+    "model_id": "qwen3.5:9b",
+    "prompt_version": "1.2.2",
+    "schema_version": "course_draft/1.0",
+    "attempts": 1,
+    "retries": 0,
+    "latency_ms": 32874.65283414349,
+    "parameters": {
+      "requested": {
+        "temperature": 0.01,
+        "max_output_tokens": 4096,
+        "response_format": "json"
+      },
+      "effective": {
+        "temperature": "unknown",
+        "max_output_tokens": "unknown",
+        "response_format": "json"
+      },
+      "unsupported_parameters": []
+    },
+    "usage": {
+      "prompt_tokens": 1409,
+      "completion_tokens": 305,
+      "total_tokens": 1714
+    },
+    "error_category": null,
+    "error_message": null,
+    "injection_warnings": []
+  }
+}

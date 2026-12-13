@@ -1,0 +1,10 @@
+{
+  "draft_id": "doc_794d72f3366b:MOCK-125962",
+  "schema_valid": true,
+  "semantic_valid": true,
+  "evidence_grounded": true,
+  "validation_status": "valid",
+  "readiness_status": "needs_context",
+  "requires_manual_review": false,
+  "issues": []
+}

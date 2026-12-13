@@ -1,0 +1,25 @@
+{
+  "document_id": "doc_23b0d92e3655",
+  "original_filename": "MOCK-122117.pdf",
+  "source_path": "data/demo/input/syllabi/MOCK-122117.pdf",
+  "sha256": "23b0d92e3655746bf2e7272621f33a3d8e1e7e3f25f6cab35c90cd194447455f",
+  "file_size_bytes": 45177,
+  "page_count": 1,
+  "status": "ok",
+  "status_reason": null,
+  "pages": [
+    {
+      "page": 1,
+      "text": "CAMPUSFLOW / TESTOVACÍ KATALOG\nSylabus / popis předmětu\nOdborný jazyk 1 – angličtina\nKód předmětu: MOCK-122117\nKreditové ohodnocení: 5 ECTS\nRozsah a organizace kontaktní výuky\nPřednáška — 2 blok(y) týdně na paralelku, délka bloku 75 min.\nVyučující: T-0002; počet paralelek: 1; typ prostoru: běžná učebna.\nBloky musí být v různých dnech.\nPoznámka: kreditová zátěž zahrnuje i samostatnou práci. Záznam neuvádí termíny rozvrhu.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-122117 | 1",
+      "char_count": 428,
+      "tables": [],
+      "has_images": false,
+      "is_low_text": false
+    }
+  ],
+  "total_chars": 428,
+  "low_text_pages": [],
+  "detected_languages": [
+    "cs/sk"
+  ]
+}

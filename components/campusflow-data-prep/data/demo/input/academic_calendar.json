@@ -1,0 +1,41 @@
+{
+  "days": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "periods": [
+    {
+      "period": 0,
+      "start_minute": 480,
+      "end_minute": 555
+    },
+    {
+      "period": 1,
+      "start_minute": 570,
+      "end_minute": 645
+    },
+    {
+      "period": 2,
+      "start_minute": 660,
+      "end_minute": 735
+    },
+    {
+      "period": 3,
+      "start_minute": 780,
+      "end_minute": 855
+    },
+    {
+      "period": 4,
+      "start_minute": 870,
+      "end_minute": 945
+    },
+    {
+      "period": 5,
+      "start_minute": 960,
+      "end_minute": 1035
+    }
+  ]
+}

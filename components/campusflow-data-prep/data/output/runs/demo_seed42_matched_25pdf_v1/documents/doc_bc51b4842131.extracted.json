@@ -1,0 +1,25 @@
+{
+  "document_id": "doc_bc51b4842131",
+  "original_filename": "MOCK-125990.pdf",
+  "source_path": "data/demo/input/syllabi/MOCK-125990.pdf",
+  "sha256": "bc51b48421315fd30edc920f95876a62de7ed8349ae978ee01a7c43f217eca52",
+  "file_size_bytes": 44475,
+  "page_count": 1,
+  "status": "ok",
+  "status_reason": null,
+  "pages": [
+    {
+      "page": 1,
+      "text": "CAMPUSFLOW / TESTOVACÍ KATALOG\nCourse information sheet\nTechnika a technologie výroby řeziva\nCourse code: MOCK-125990 / Credit value: 5 ECTS\nTeaching organisation Planning requirements\nLecture — 2 session(s) per week per section, Lecture: Instructor: T-0003; sections: 1;\neach 75 min. room: general classroom.\nSessions must take place on different days.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-125990 | 1",
+      "char_count": 369,
+      "tables": [],
+      "has_images": false,
+      "is_low_text": false
+    }
+  ],
+  "total_chars": 369,
+  "low_text_pages": [],
+  "detected_languages": [
+    "en"
+  ]
+}

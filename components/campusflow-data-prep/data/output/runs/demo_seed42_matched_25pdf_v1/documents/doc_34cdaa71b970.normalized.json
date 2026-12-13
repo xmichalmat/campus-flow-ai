@@ -1,0 +1,29 @@
+{
+  "document_id": "doc_34cdaa71b970",
+  "original_filename": "MOCK-128277.pdf",
+  "sha256": "34cdaa71b970219b29f5c3d4ed69f97af0ee9648091ed17f03312a34eee6b27c",
+  "page_count": 1,
+  "status": "ok",
+  "status_reason": null,
+  "normalized_text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nSylabus / popis předmětu\nDaňové teorie\nKód předmětu: MOCK-128277\nKreditové ohodnocení: 5 ECTS\nRozsah a organizace kontaktní výuky\nCvičení — 1 blok(y) týdně na paralelku, délka bloku 75 min.\nVyučující: T-0001; počet paralelek: 1; typ prostoru: běžná učebna.\nRůzné dny nejsou vyžadovány.\nPřednáška — 2 blok(y) týdně na paralelku, délka bloku 75 min.\nVyučující: T-0004; počet paralelek: 1; typ prostoru: běžná učebna.\nBloky musí být v různých dnech.\nPoznámka: kreditová zátěž zahrnuje i samostatnou práci. Záznam neuvádí termíny rozvrhu.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-128277 | 1",
+  "segments": [
+    {
+      "segment_index": 0,
+      "start_page": 1,
+      "end_page": 1,
+      "text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nSylabus / popis předmětu\nDaňové teorie\nKód předmětu: MOCK-128277\nKreditové ohodnocení: 5 ECTS\nRozsah a organizace kontaktní výuky\nCvičení — 1 blok(y) týdně na paralelku, délka bloku 75 min.\nVyučující: T-0001; počet paralelek: 1; typ prostoru: běžná učebna.\nRůzné dny nejsou vyžadovány.\nPřednáška — 2 blok(y) týdně na paralelku, délka bloku 75 min.\nVyučující: T-0004; počet paralelek: 1; typ prostoru: běžná učebna.\nBloky musí být v různých dnech.\nPoznámka: kreditová zátěž zahrnuje i samostatnou práci. Záznam neuvádí termíny rozvrhu.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-128277 | 1",
+      "table_summaries": []
+    }
+  ],
+  "likely_multi_course": false,
+  "pages": [
+    {
+      "page": 1,
+      "text": "CAMPUSFLOW / TESTOVACÍ KATALOG\nSylabus / popis předmětu\nDaňové teorie\nKód předmětu: MOCK-128277\nKreditové ohodnocení: 5 ECTS\nRozsah a organizace kontaktní výuky\nCvičení — 1 blok(y) týdně na paralelku, délka bloku 75 min.\nVyučující: T-0001; počet paralelek: 1; typ prostoru: běžná učebna.\nRůzné dny nejsou vyžadovány.\nPřednáška — 2 blok(y) týdně na paralelku, délka bloku 75 min.\nVyučující: T-0004; počet paralelek: 1; typ prostoru: běžná učebna.\nBloky musí být v různých dnech.\nPoznámka: kreditová zátěž zahrnuje i samostatnou práci. Záznam neuvádí termíny rozvrhu.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-128277 | 1",
+      "char_count": 548,
+      "tables": [],
+      "has_images": false,
+      "is_low_text": false
+    }
+  ]
+}

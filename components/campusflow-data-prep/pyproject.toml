@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=69.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "campusflow-data-prep"
+version = "1.0.0.dev0"
+description = "Document extraction, deterministic validation, and CampusFlow v1.0 dataset preparation pipeline"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "httpx>=0.27.0,<1.0.0",
+    "jsonschema>=4.21.0,<5.0.0",
+    "pdfplumber>=0.11.0,<1.0.0",
+    "pydantic>=2.6.0,<3.0.0",
+    "pypdf>=4.2.0,<6.0.0",
+    "PyYAML>=6.0.1,<7.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0,<10.0.0",
+    "reportlab>=4.1.0,<5.0.0",
+]
+feasibility = [
+    "ortools>=9.9.0",
+]
+
+[project.scripts]
+campusflow-prep = "campusflow_prep.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

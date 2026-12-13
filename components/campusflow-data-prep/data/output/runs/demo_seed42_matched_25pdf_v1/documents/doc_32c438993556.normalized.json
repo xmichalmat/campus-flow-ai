@@ -1,0 +1,44 @@
+{
+  "document_id": "doc_32c438993556",
+  "original_filename": "MOCK-154548.pdf",
+  "sha256": "32c438993556dab915d3205ae23cba77ac277d83e3bb42aa4ec2da25eb2afc1d",
+  "page_count": 1,
+  "status": "ok",
+  "status_reason": null,
+  "normalized_text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nInformační list předmětu\nEkodesign\nIdentifikátor: MOCK-154548 • Kreditová hodnota: 6 ECTS\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor\n/ paralelka\nPřednáška 2 75 1 T-0005 běžná učebna\nPřednáška: výuka v různých dnech povinná\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-154548 | 1\n[[TABLE page=1 index=0]]\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor / paralelka\nPřednáška 2 75 1 T-0005 běžná učebna",
+  "segments": [
+    {
+      "segment_index": 0,
+      "start_page": 1,
+      "end_page": 1,
+      "text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nInformační list předmětu\nEkodesign\nIdentifikátor: MOCK-154548 • Kreditová hodnota: 6 ECTS\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor\n/ paralelka\nPřednáška 2 75 1 T-0005 běžná učebna\nPřednáška: výuka v různých dnech povinná\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-154548 | 1\n[[TABLE page=1 index=0]]\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor / paralelka\nPřednáška 2 75 1 T-0005 běžná učebna",
+      "table_summaries": [
+        "[[TABLE page=1 index=0]]\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor / paralelka\nPřednáška 2 75 1 T-0005 běžná učebna"
+      ]
+    }
+  ],
+  "likely_multi_course": false,
+  "pages": [
+    {
+      "page": 1,
+      "text": "CAMPUSFLOW / TESTOVACÍ KATALOG\nInformační list předmětu\nEkodesign\nIdentifikátor: MOCK-154548 • Kreditová hodnota: 6 ECTS\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor\n/ paralelka\nPřednáška 2 75 1 T-0005 běžná učebna\nPřednáška: výuka v různých dnech povinná\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-154548 | 1",
+      "char_count": 295,
+      "tables": [
+        {
+          "page": 1,
+          "table_index": 0,
+          "rows": [
+            [
+              "Forma Bloků / týden Min / blok Paralelky Vyučující Prostor / paralelka"
+            ],
+            [
+              "Přednáška 2 75 1 T-0005 běžná učebna"
+            ]
+          ]
+        }
+      ],
+      "has_images": false,
+      "is_low_text": false
+    }
+  ]
+}

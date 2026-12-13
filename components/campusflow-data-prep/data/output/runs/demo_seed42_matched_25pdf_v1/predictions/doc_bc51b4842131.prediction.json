@@ -1,0 +1,310 @@
+{
+  "bundle": {
+    "schema_version": "course_draft/1.0",
+    "source_document_id": "doc_bc51b4842131",
+    "source_filename": "MOCK-125990.pdf",
+    "source_sha256": "bc51b48421315fd30edc920f95876a62de7ed8349ae978ee01a7c43f217eca52",
+    "extraction_status": "extracted",
+    "status_reason": null,
+    "courses": [
+      {
+        "schema_version": "course_draft/1.0",
+        "draft_id": "doc_bc51b4842131:MOCK-125990",
+        "source_document_id": "doc_bc51b4842131",
+        "source_filename": "MOCK-125990.pdf",
+        "source_sha256": "bc51b48421315fd30edc920f95876a62de7ed8349ae978ee01a7c43f217eca52",
+        "course_code": {
+          "value": "MOCK-125990",
+          "classification": "observed",
+          "unit": null,
+          "evidence": [
+            {
+              "document_id": "doc_bc51b4842131",
+              "filename": "MOCK-125990.pdf",
+              "sha256": "bc51b48421315fd30edc920f95876a62de7ed8349ae978ee01a7c43f217eca52",
+              "page": 1,
+              "excerpt": "Course code: MOCK-125990",
+              "table_index": null
+            }
+          ],
+          "transformation_rule": null,
+          "review_status": "unreviewed",
+          "notes": null,
+          "llm_confidence": null,
+          "alternatives": []
+        },
+        "course_name": {
+          "value": "Technika a technologie výroby řeziva",
+          "classification": "observed",
+          "unit": null,
+          "evidence": [
+            {
+              "document_id": "doc_bc51b4842131",
+              "filename": "MOCK-125990.pdf",
+              "sha256": "bc51b48421315fd30edc920f95876a62de7ed8349ae978ee01a7c43f217eca52",
+              "page": 1,
+              "excerpt": "Technika a technologie výroby řeziva",
+              "table_index": null
+            }
+          ],
+          "transformation_rule": null,
+          "review_status": "unreviewed",
+          "notes": null,
+          "llm_confidence": null,
+          "alternatives": []
+        },
+        "credits": {
+          "value": 5,
+          "classification": "observed",
+          "unit": null,
+          "evidence": [
+            {
+              "document_id": "doc_bc51b4842131",
+              "filename": "MOCK-125990.pdf",
+              "sha256": "bc51b48421315fd30edc920f95876a62de7ed8349ae978ee01a7c43f217eca52",
+              "page": 1,
+              "excerpt": "Credit value: 5 ECTS",
+              "table_index": null
+            }
+          ],
+          "transformation_rule": null,
+          "review_status": "unreviewed",
+          "notes": null,
+          "llm_confidence": null,
+          "alternatives": []
+        },
+        "academic_context": {
+          "value": null,
+          "classification": "missing",
+          "unit": null,
+          "evidence": [],
+          "transformation_rule": null,
+          "review_status": "unreviewed",
+          "notes": null,
+          "llm_confidence": null,
+          "alternatives": []
+        },
+        "priorities": [],
+        "components": [
+          {
+            "component_id": "comp-1",
+            "activity_type": {
+              "value": "lecture",
+              "classification": "observed",
+              "unit": null,
+              "evidence": [
+                {
+                  "document_id": "doc_bc51b4842131",
+                  "filename": "MOCK-125990.pdf",
+                  "sha256": "bc51b48421315fd30edc920f95876a62de7ed8349ae978ee01a7c43f217eca52",
+                  "page": 1,
+                  "excerpt": "Lecture — 2 session(s) per week per section",
+                  "table_index": null
+                }
+              ],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "teacher_refs": {
+              "value": [
+                "T-0003"
+              ],
+              "classification": "observed",
+              "unit": null,
+              "evidence": [
+                {
+                  "document_id": "doc_bc51b4842131",
+                  "filename": "MOCK-125990.pdf",
+                  "sha256": "bc51b48421315fd30edc920f95876a62de7ed8349ae978ee01a7c43f217eca52",
+                  "page": 1,
+                  "excerpt": "Instructor: T-0003",
+                  "table_index": null
+                }
+              ],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "room_type": {
+              "value": "BASIC",
+              "classification": "observed",
+              "unit": null,
+              "evidence": [
+                {
+                  "document_id": "doc_bc51b4842131",
+                  "filename": "MOCK-125990.pdf",
+                  "sha256": "bc51b48421315fd30edc920f95876a62de7ed8349ae978ee01a7c43f217eca52",
+                  "page": 1,
+                  "excerpt": "general classroom",
+                  "table_index": null
+                }
+              ],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "room_equipment_requirements": {
+              "value": null,
+              "classification": "missing",
+              "unit": null,
+              "evidence": [],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "frequency": {
+              "value": 2,
+              "classification": "observed",
+              "unit": "per_week",
+              "evidence": [
+                {
+                  "document_id": "doc_bc51b4842131",
+                  "filename": "MOCK-125990.pdf",
+                  "sha256": "bc51b48421315fd30edc920f95876a62de7ed8349ae978ee01a7c43f217eca52",
+                  "page": 1,
+                  "excerpt": "2 session(s) per week",
+                  "table_index": null
+                }
+              ],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "duration": {
+              "value": 75,
+              "classification": "observed",
+              "unit": "minutes",
+              "evidence": [
+                {
+                  "document_id": "doc_bc51b4842131",
+                  "filename": "MOCK-125990.pdf",
+                  "sha256": "bc51b48421315fd30edc920f95876a62de7ed8349ae978ee01a7c43f217eca52",
+                  "page": 1,
+                  "excerpt": "each 75 min.",
+                  "table_index": null
+                }
+              ],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "section_count": {
+              "value": 1,
+              "classification": "observed",
+              "unit": null,
+              "evidence": [
+                {
+                  "document_id": "doc_bc51b4842131",
+                  "filename": "MOCK-125990.pdf",
+                  "sha256": "bc51b48421315fd30edc920f95876a62de7ed8349ae978ee01a7c43f217eca52",
+                  "page": 1,
+                  "excerpt": "sections: 1",
+                  "table_index": null
+                }
+              ],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "student_count": {
+              "value": null,
+              "classification": "missing",
+              "unit": null,
+              "evidence": [],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "distinct_days": {
+              "value": true,
+              "classification": "observed",
+              "unit": null,
+              "evidence": [
+                {
+                  "document_id": "doc_bc51b4842131",
+                  "filename": "MOCK-125990.pdf",
+                  "sha256": "bc51b48421315fd30edc920f95876a62de7ed8349ae978ee01a7c43f217eca52",
+                  "page": 1,
+                  "excerpt": "Sessions must take place on different days.",
+                  "table_index": null
+                }
+              ],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            },
+            "weekly_contact_minutes": {
+              "value": null,
+              "classification": "missing",
+              "unit": null,
+              "evidence": [],
+              "transformation_rule": null,
+              "review_status": "unreviewed",
+              "notes": null,
+              "llm_confidence": null,
+              "alternatives": []
+            }
+          }
+        ],
+        "extraction_status": "extracted",
+        "review_status": "unreviewed",
+        "validation_status": "not_validated",
+        "readiness_status": "not_ready",
+        "prompt_version": "1.2.2",
+        "model_id": "qwen3.5:9b",
+        "warnings": [],
+        "audit_trail": []
+      }
+    ],
+    "warnings": []
+  },
+  "telemetry": {
+    "provider_name": "ollama",
+    "model_id": "qwen3.5:9b",
+    "prompt_version": "1.2.2",
+    "schema_version": "course_draft/1.0",
+    "attempts": 1,
+    "retries": 0,
+    "latency_ms": 33310.730708763,
+    "parameters": {
+      "requested": {
+        "temperature": 0.01,
+        "max_output_tokens": 4096,
+        "response_format": "json"
+      },
+      "effective": {
+        "temperature": "unknown",
+        "max_output_tokens": "unknown",
+        "response_format": "json"
+      },
+      "unsupported_parameters": []
+    },
+    "usage": {
+      "prompt_tokens": 1341,
+      "completion_tokens": 311,
+      "total_tokens": 1652
+    },
+    "error_category": null,
+    "error_message": null,
+    "injection_warnings": []
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "document_id": "doc_7b794780ef5c",
+  "original_filename": "MOCK-124341.pdf",
+  "source_path": "data/demo/input/syllabi/MOCK-124341.pdf",
+  "sha256": "7b794780ef5cd5714692d62abdfa5181754b3864832c7549ac683426efd95015",
+  "file_size_bytes": 44322,
+  "page_count": 1,
+  "status": "ok",
+  "status_reason": null,
+  "pages": [
+    {
+      "page": 1,
+      "text": "CAMPUSFLOW / TESTOVACÍ KATALOG\nCourse information sheet\nInternational and European Business Law\nCourse code: MOCK-124341 / Credit value: 4 ECTS\nTeaching organisation Planning requirements\nLecture — 2 session(s) per week per section, Lecture: Instructor: T-0002; sections: 1;\neach 75 min. room: general classroom.\nSessions must take place on different days.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-124341 | 1",
+      "char_count": 372,
+      "tables": [],
+      "has_images": false,
+      "is_low_text": false
+    }
+  ],
+  "total_chars": 372,
+  "low_text_pages": [],
+  "detected_languages": [
+    "en"
+  ]
+}

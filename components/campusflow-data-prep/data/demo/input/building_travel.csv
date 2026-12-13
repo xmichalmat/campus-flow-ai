@@ -1,0 +1,5 @@
+from_building_id,to_building_id,travel_minutes
+B:MAIN,B:MAIN,0
+B:MAIN,B:LAB,10
+B:LAB,B:MAIN,10
+B:LAB,B:LAB,0

@@ -1,0 +1,37 @@
+{
+  "document_id": "doc_5e02bb11a85f",
+  "original_filename": "MOCK-167460.pdf",
+  "sha256": "5e02bb11a85fa0650b0148d07be260c3fbed48a624eaa796a6468273b8a521d3",
+  "page_count": 2,
+  "status": "ok",
+  "status_reason": null,
+  "normalized_text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nKarta předmětu / identifikace\nNábytek a lidské tělo\nKód předmětu: MOCK-167460 | Kredity ECTS: 5\nOrganizace kontaktní výuky je uvedena na následující straně. Počty kreditů nejsou hodinovou\ndotací.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-167460 | 1\n\n[[PAGE 2]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nOrganizace výuky\nPředmět MOCK-167460\nPřednáška — 2 blok(y) týdně na paralelku, délka bloku 75 min.\nVyučující: T-0006; počet paralelek: 1; typ prostoru: běžná učebna.\nBloky musí být v různých dnech.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-167460 | 2",
+  "segments": [
+    {
+      "segment_index": 0,
+      "start_page": 1,
+      "end_page": 2,
+      "text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nKarta předmětu / identifikace\nNábytek a lidské tělo\nKód předmětu: MOCK-167460 | Kredity ECTS: 5\nOrganizace kontaktní výuky je uvedena na následující straně. Počty kreditů nejsou hodinovou\ndotací.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-167460 | 1\n\n[[PAGE 2]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nOrganizace výuky\nPředmět MOCK-167460\nPřednáška — 2 blok(y) týdně na paralelku, délka bloku 75 min.\nVyučující: T-0006; počet paralelek: 1; typ prostoru: běžná učebna.\nBloky musí být v různých dnech.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-167460 | 2",
+      "table_summaries": []
+    }
+  ],
+  "likely_multi_course": false,
+  "pages": [
+    {
+      "page": 1,
+      "text": "CAMPUSFLOW / TESTOVACÍ KATALOG\nKarta předmětu / identifikace\nNábytek a lidské tělo\nKód předmětu: MOCK-167460 | Kredity ECTS: 5\nOrganizace kontaktní výuky je uvedena na následující straně. Počty kreditů nejsou hodinovou\ndotací.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-167460 | 1",
+      "char_count": 260,
+      "tables": [],
+      "has_images": false,
+      "is_low_text": false
+    },
+    {
+      "page": 2,
+      "text": "CAMPUSFLOW / TESTOVACÍ KATALOG\nOrganizace výuky\nPředmět MOCK-167460\nPřednáška — 2 blok(y) týdně na paralelku, délka bloku 75 min.\nVyučující: T-0006; počet paralelek: 1; typ prostoru: běžná učebna.\nBloky musí být v různých dnech.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-167460 | 2",
+      "char_count": 260,
+      "tables": [],
+      "has_images": false,
+      "is_low_text": false
+    }
+  ]
+}

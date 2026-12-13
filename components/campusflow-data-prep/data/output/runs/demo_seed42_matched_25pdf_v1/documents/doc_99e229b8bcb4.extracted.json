@@ -1,0 +1,25 @@
+{
+  "document_id": "doc_99e229b8bcb4",
+  "original_filename": "MOCK-125271.pdf",
+  "source_path": "data/demo/input/syllabi/MOCK-125271.pdf",
+  "sha256": "99e229b8bcb4af60ab331d6aa200d98321b88f79a44b57f9d9882cf8c7b35d30",
+  "file_size_bytes": 45118,
+  "page_count": 1,
+  "status": "ok",
+  "status_reason": null,
+  "pages": [
+    {
+      "page": 1,
+      "text": "CAMPUSFLOW / TESTOVACÍ KATALOG\nSylabus / popis předmětu\nDřevěné stavby\nKód předmětu: MOCK-125271\nKreditové ohodnocení: 3 ECTS\nRozsah a organizace kontaktní výuky\nPřednáška — 2 blok(y) týdně na paralelku, délka bloku 75 min.\nVyučující: T-0003; počet paralelek: 1; typ prostoru: běžná učebna.\nBloky musí být v různých dnech.\nPoznámka: kreditová zátěž zahrnuje i samostatnou práci. Záznam neuvádí termíny rozvrhu.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-125271 | 1",
+      "char_count": 417,
+      "tables": [],
+      "has_images": false,
+      "is_low_text": false
+    }
+  ],
+  "total_chars": 417,
+  "low_text_pages": [],
+  "detected_languages": [
+    "cs/sk"
+  ]
+}

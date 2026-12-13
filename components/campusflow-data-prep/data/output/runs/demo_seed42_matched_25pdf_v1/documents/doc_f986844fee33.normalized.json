@@ -1,0 +1,29 @@
+{
+  "document_id": "doc_f986844fee33",
+  "original_filename": "MOCK-154529.pdf",
+  "sha256": "f986844fee334d4b712673fac83c961fc8034cce81151783ab9a74ba563f2a8a",
+  "page_count": 1,
+  "status": "ok",
+  "status_reason": null,
+  "normalized_text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nSylabus / popis předmětu\nFyzikální vlastnosti biomateriálů\nKód předmětu: MOCK-154529\nKreditové ohodnocení: 3 ECTS\nRozsah a organizace kontaktní výuky\nPřednáška — 2 blok(y) týdně na paralelku, délka bloku 75 min.\nVyučující: T-0005; počet paralelek: 1; typ prostoru: běžná učebna.\nBloky musí být v různých dnech.\nPoznámka: kreditová zátěž zahrnuje i samostatnou práci. Záznam neuvádí termíny rozvrhu.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-154529 | 1",
+  "segments": [
+    {
+      "segment_index": 0,
+      "start_page": 1,
+      "end_page": 1,
+      "text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nSylabus / popis předmětu\nFyzikální vlastnosti biomateriálů\nKód předmětu: MOCK-154529\nKreditové ohodnocení: 3 ECTS\nRozsah a organizace kontaktní výuky\nPřednáška — 2 blok(y) týdně na paralelku, délka bloku 75 min.\nVyučující: T-0005; počet paralelek: 1; typ prostoru: běžná učebna.\nBloky musí být v různých dnech.\nPoznámka: kreditová zátěž zahrnuje i samostatnou práci. Záznam neuvádí termíny rozvrhu.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-154529 | 1",
+      "table_summaries": []
+    }
+  ],
+  "likely_multi_course": false,
+  "pages": [
+    {
+      "page": 1,
+      "text": "CAMPUSFLOW / TESTOVACÍ KATALOG\nSylabus / popis předmětu\nFyzikální vlastnosti biomateriálů\nKód předmětu: MOCK-154529\nKreditové ohodnocení: 3 ECTS\nRozsah a organizace kontaktní výuky\nPřednáška — 2 blok(y) týdně na paralelku, délka bloku 75 min.\nVyučující: T-0005; počet paralelek: 1; typ prostoru: běžná učebna.\nBloky musí být v různých dnech.\nPoznámka: kreditová zátěž zahrnuje i samostatnou práci. Záznam neuvádí termíny rozvrhu.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-154529 | 1",
+      "char_count": 435,
+      "tables": [],
+      "has_images": false,
+      "is_low_text": false
+    }
+  ]
+}

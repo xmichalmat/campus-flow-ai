@@ -1,0 +1,25 @@
+{
+  "document_id": "doc_0eb6eddd4979",
+  "original_filename": "MOCK-20875.pdf",
+  "source_path": "data/demo/input/syllabi/MOCK-20875.pdf",
+  "sha256": "0eb6eddd497912df459af78ed06ed5a35fd13f1e1fbfbf61daf1a295af5e768d",
+  "file_size_bytes": 45103,
+  "page_count": 1,
+  "status": "ok",
+  "status_reason": null,
+  "pages": [
+    {
+      "page": 1,
+      "text": "CAMPUSFLOW / TESTOVACÍ KATALOG\nSylabus / popis předmětu\nCAD vizualizace I\nKód předmětu: MOCK-20875\nKreditové ohodnocení: 6 ECTS\nRozsah a organizace kontaktní výuky\nPřednáška — 2 blok(y) týdně na paralelku, délka bloku 75 min.\nVyučující: T-0006; počet paralelek: 1; typ prostoru: běžná učebna.\nBloky musí být v různých dnech.\nPoznámka: kreditová zátěž zahrnuje i samostatnou práci. Záznam neuvádí termíny rozvrhu.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-20875 | 1",
+      "char_count": 417,
+      "tables": [],
+      "has_images": false,
+      "is_low_text": false
+    }
+  ],
+  "total_chars": 417,
+  "low_text_pages": [],
+  "detected_languages": [
+    "cs/sk"
+  ]
+}

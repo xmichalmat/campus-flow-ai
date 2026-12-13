@@ -1,0 +1,29 @@
+{
+  "document_id": "doc_8209a2a12ba8",
+  "original_filename": "MOCK-30810.pdf",
+  "sha256": "8209a2a12ba8d73265597267375ee64c8786ef8d3402f051da9ded358b66ce9a",
+  "page_count": 1,
+  "status": "ok",
+  "status_reason": null,
+  "normalized_text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nCourse information sheet\nKonstruování nábytku v CAD I\nCourse code: MOCK-30810 / Credit value: 5 ECTS\nTeaching organisation Planning requirements\nLecture — 2 session(s) per week per section, Lecture: Instructor: T-0007; sections: 1;\neach 75 min. room: general classroom.\nSessions must take place on different days.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-30810 | 1",
+  "segments": [
+    {
+      "segment_index": 0,
+      "start_page": 1,
+      "end_page": 1,
+      "text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nCourse information sheet\nKonstruování nábytku v CAD I\nCourse code: MOCK-30810 / Credit value: 5 ECTS\nTeaching organisation Planning requirements\nLecture — 2 session(s) per week per section, Lecture: Instructor: T-0007; sections: 1;\neach 75 min. room: general classroom.\nSessions must take place on different days.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-30810 | 1",
+      "table_summaries": []
+    }
+  ],
+  "likely_multi_course": false,
+  "pages": [
+    {
+      "page": 1,
+      "text": "CAMPUSFLOW / TESTOVACÍ KATALOG\nCourse information sheet\nKonstruování nábytku v CAD I\nCourse code: MOCK-30810 / Credit value: 5 ECTS\nTeaching organisation Planning requirements\nLecture — 2 session(s) per week per section, Lecture: Instructor: T-0007; sections: 1;\neach 75 min. room: general classroom.\nSessions must take place on different days.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-30810 | 1",
+      "char_count": 359,
+      "tables": [],
+      "has_images": false,
+      "is_low_text": false
+    }
+  ]
+}
