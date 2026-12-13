@@ -1,0 +1,129 @@
+{
+  "delivery": "campusflow-update-1.5",
+  "generated_at": "2026-12-13T20:09:19.488116+00:00",
+  "branch": "update/1.5-dataset-editor",
+  "base_commit": "b37a1c6",
+  "checkpoint_commits": {
+    "wp1": "fa85b06",
+    "wp2": "060a91c",
+    "wp3": "11e8913"
+  },
+  "reference_archives": {
+    "MENDELU_LARGE_campusflow_v1.zip": {
+      "bytes": 27469,
+      "sha256": "06e165ad558f0ff760a413e36bb1d1b3f43a3879c4c5263fa01a9a9376536f3d",
+      "unmodified": true
+    },
+    "MENDELU_LARGE_supplementary.zip": {
+      "bytes": 15978,
+      "sha256": "169c2f309b3315068c3329eac060c62e341c6166a6c51114ca8ba5422e329b82",
+      "unmodified": true
+    },
+    "MENDELU_LARGE_syllabi.zip": {
+      "bytes": 4766838,
+      "sha256": "ecc26175702dd64095c90051ce400c43ffc6fa42a1b037a00744c4d9b0b71591",
+      "unmodified": true
+    }
+  },
+  "verification_gates": {
+    "U15-01": "PASS",
+    "U15-02": "PASS",
+    "U15-03": "PASS",
+    "U15-04": "PASS",
+    "U15-05": "PASS",
+    "U15-06": "PASS",
+    "U15-07": "PASS",
+    "U15-08": "PASS",
+    "U15-09": "PASS",
+    "U15-10": "PASS",
+    "U15-11": "PASS",
+    "U15-12": "PASS"
+  },
+  "automated_tests": {
+    "backend_and_engine_pytest": {
+      "passed": 139,
+      "skipped": 8,
+      "failed": 0
+    },
+    "format_prepper_pytest": {
+      "passed": 49,
+      "failed": 0
+    },
+    "frontend_vitest": {
+      "files": 8,
+      "passed": 33,
+      "failed": 0
+    },
+    "frontend_production_build": "PASS"
+  },
+  "live_verification": {
+    "fresh_2pdf_extraction": {
+      "model": "ollama/qwen3.5:9b",
+      "elapsed_seconds": 87,
+      "accepted": 2,
+      "failed": 0,
+      "feasibility": "FEASIBLE",
+      "fingerprint": "f8ecbbed8c5924098f8f80477a6c6c23ddb259bbc5a2a64f1494e6e1961eec62"
+    },
+    "small_baseline_run": {
+      "run_id": "174972cedabe49a8a97d71fc9f5d3cef",
+      "status": "DONE",
+      "completeness": "54/54",
+      "hard_compliance_pct": 100.0,
+      "soft_satisfaction_pct": 37.0
+    },
+    "edited_small_rev3_run": {
+      "run_id": "88190d9dd2e8499993330b6dcb6deb41",
+      "status": "DONE",
+      "completeness": "54/54",
+      "hard_compliance_pct": 100.0,
+      "soft_satisfaction_pct": 29.6,
+      "export_sha256": "6675fa36d07e77388be150239a5d513ab82a0eaff6a0e9dbe1ad32aeaa854319"
+    },
+    "large_authorized_run": {
+      "run_id": "90002d9d257a4557a64532030a182e48",
+      "status": "DONE",
+      "completeness": "268/268",
+      "hard_compliance_pct": 100.0,
+      "soft_satisfaction_pct": 51.5,
+      "export_sha256": "e0361732787d7bbc6315d3f8527cba2f801d703e6c5b6f59745d3e48985e200c"
+    },
+    "chrome_walkthrough": {
+      "screenshots_count": 23,
+      "console_errors": 0,
+      "narrow_viewport_1024_overflow": false,
+      "historical_immutability_verified": true,
+      "restart_persistence_verified": true
+    }
+  },
+  "artifacts": {
+    "PROGRESS.md": {
+      "bytes": 9682,
+      "sha256": "8fad3c8276b7601adc29b81e459a431b776ba8cc7de1603366d41b44ee1cdf9d"
+    },
+    "REPORT.md": {
+      "bytes": 9862,
+      "sha256": "abe5b2dc22c45664694a42d088ba10420725feaf07a20f9e4b71a99a139b1634"
+    },
+    "TEST-RESULTS.md": {
+      "bytes": 5045,
+      "sha256": "2915f8c2f47895098ba1a65f66f43199e56cef8b84b103da84b082fac5a49179"
+    },
+    "QUICKSTART.md": {
+      "bytes": 3756,
+      "sha256": "078535e6aef45424870e0c596d751edbcffa805268f703ea90b79ccc9383595e"
+    },
+    "WALKTHROUGH.md": {
+      "bytes": 13324,
+      "sha256": "5afc09cdc55da365b6b912134e516555264ee90d8d4d1edb8845c53eec693524"
+    },
+    "campusflow-update-1.5-walkthrough.zip": {
+      "bytes": 3047816,
+      "sha256": "5500e8ab75ea324b3c12aea24504d0c12371bfbef52c0df682b0d6416fa5d838"
+    },
+    "campusflow-update-1.5-evidence.zip": {
+      "bytes": 3075195,
+      "sha256": "1ba7723d1459aaab02ffbea0afb96850c116f28b83db533b3c55d0d1b50c5eb7"
+    }
+  }
+}
