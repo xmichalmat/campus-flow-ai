@@ -1,0 +1,534 @@
+{
+  "schema_version": "course_draft/1.0",
+  "draft_id": "doc_81353f547296:MOCK-122107",
+  "source_document_id": "doc_81353f547296",
+  "source_filename": "MOCK-122107.pdf",
+  "source_sha256": "81353f547296e6435fe366a25ca63761e1380203c10dc0a2fde44065582801e8",
+  "course_code": {
+    "value": "MOCK-122107",
+    "classification": "observed",
+    "unit": null,
+    "evidence": [
+      {
+        "document_id": "doc_81353f547296",
+        "filename": "MOCK-122107.pdf",
+        "sha256": "81353f547296e6435fe366a25ca63761e1380203c10dc0a2fde44065582801e8",
+        "page": 1,
+        "excerpt": "Course code: MOCK-122107",
+        "table_index": null
+      }
+    ],
+    "transformation_rule": null,
+    "review_status": "unreviewed",
+    "notes": null,
+    "llm_confidence": null,
+    "alternatives": []
+  },
+  "course_name": {
+    "value": "Mechanické vlastnosti dřeva",
+    "classification": "observed",
+    "unit": null,
+    "evidence": [
+      {
+        "document_id": "doc_81353f547296",
+        "filename": "MOCK-122107.pdf",
+        "sha256": "81353f547296e6435fe366a25ca63761e1380203c10dc0a2fde44065582801e8",
+        "page": 1,
+        "excerpt": "Mechanické vlastnosti dřeva",
+        "table_index": null
+      }
+    ],
+    "transformation_rule": null,
+    "review_status": "unreviewed",
+    "notes": null,
+    "llm_confidence": null,
+    "alternatives": []
+  },
+  "credits": {
+    "value": 3,
+    "classification": "observed",
+    "unit": null,
+    "evidence": [
+      {
+        "document_id": "doc_81353f547296",
+        "filename": "MOCK-122107.pdf",
+        "sha256": "81353f547296e6435fe366a25ca63761e1380203c10dc0a2fde44065582801e8",
+        "page": 1,
+        "excerpt": "Credit value: 3 ECTS",
+        "table_index": null
+      }
+    ],
+    "transformation_rule": null,
+    "review_status": "unreviewed",
+    "notes": null,
+    "llm_confidence": null,
+    "alternatives": []
+  },
+  "academic_context": {
+    "value": null,
+    "classification": "missing",
+    "unit": null,
+    "evidence": [],
+    "transformation_rule": null,
+    "review_status": "unreviewed",
+    "notes": null,
+    "llm_confidence": null,
+    "alternatives": []
+  },
+  "priorities": [],
+  "components": [
+    {
+      "component_id": "comp-1",
+      "activity_type": {
+        "value": "exercise",
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_81353f547296",
+            "filename": "MOCK-122107.pdf",
+            "sha256": "81353f547296e6435fe366a25ca63761e1380203c10dc0a2fde44065582801e8",
+            "page": 1,
+            "excerpt": "Exercise — 1 session(s) per week per section",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "teacher_refs": {
+        "value": [
+          "T-0001"
+        ],
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_81353f547296",
+            "filename": "MOCK-122107.pdf",
+            "sha256": "81353f547296e6435fe366a25ca63761e1380203c10dc0a2fde44065582801e8",
+            "page": 1,
+            "excerpt": "Instructor: T-0001",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "room_type": {
+        "value": "BASIC",
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_81353f547296",
+            "filename": "MOCK-122107.pdf",
+            "sha256": "81353f547296e6435fe366a25ca63761e1380203c10dc0a2fde44065582801e8",
+            "page": 1,
+            "excerpt": "general classroom",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "room_equipment_requirements": {
+        "value": null,
+        "classification": "missing",
+        "unit": null,
+        "evidence": [],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "frequency": {
+        "value": 1,
+        "classification": "observed",
+        "unit": "per_week",
+        "evidence": [
+          {
+            "document_id": "doc_81353f547296",
+            "filename": "MOCK-122107.pdf",
+            "sha256": "81353f547296e6435fe366a25ca63761e1380203c10dc0a2fde44065582801e8",
+            "page": 1,
+            "excerpt": "1 session(s) per week",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "duration": {
+        "value": 75,
+        "classification": "observed",
+        "unit": "minutes",
+        "evidence": [
+          {
+            "document_id": "doc_81353f547296",
+            "filename": "MOCK-122107.pdf",
+            "sha256": "81353f547296e6435fe366a25ca63761e1380203c10dc0a2fde44065582801e8",
+            "page": 1,
+            "excerpt": "each 75 min.",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "section_count": {
+        "value": 1,
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_81353f547296",
+            "filename": "MOCK-122107.pdf",
+            "sha256": "81353f547296e6435fe366a25ca63761e1380203c10dc0a2fde44065582801e8",
+            "page": 1,
+            "excerpt": "sections: 1",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "student_count": {
+        "value": null,
+        "classification": "missing",
+        "unit": null,
+        "evidence": [],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "distinct_days": {
+        "value": false,
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_81353f547296",
+            "filename": "MOCK-122107.pdf",
+            "sha256": "81353f547296e6435fe366a25ca63761e1380203c10dc0a2fde44065582801e8",
+            "page": 1,
+            "excerpt": "No separate-day requirement.",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "manually_corrected",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "weekly_contact_minutes": {
+        "value": null,
+        "classification": "missing",
+        "unit": null,
+        "evidence": [],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      }
+    },
+    {
+      "component_id": "comp-2",
+      "activity_type": {
+        "value": "lecture",
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_81353f547296",
+            "filename": "MOCK-122107.pdf",
+            "sha256": "81353f547296e6435fe366a25ca63761e1380203c10dc0a2fde44065582801e8",
+            "page": 1,
+            "excerpt": "Lecture — 2 session(s) per week per section",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "teacher_refs": {
+        "value": [
+          "T-0001"
+        ],
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_81353f547296",
+            "filename": "MOCK-122107.pdf",
+            "sha256": "81353f547296e6435fe366a25ca63761e1380203c10dc0a2fde44065582801e8",
+            "page": 1,
+            "excerpt": "Instructor: T-0001",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "room_type": {
+        "value": "BASIC",
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_81353f547296",
+            "filename": "MOCK-122107.pdf",
+            "sha256": "81353f547296e6435fe366a25ca63761e1380203c10dc0a2fde44065582801e8",
+            "page": 1,
+            "excerpt": "general classroom",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "room_equipment_requirements": {
+        "value": null,
+        "classification": "missing",
+        "unit": null,
+        "evidence": [],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "frequency": {
+        "value": 2,
+        "classification": "observed",
+        "unit": "per_week",
+        "evidence": [
+          {
+            "document_id": "doc_81353f547296",
+            "filename": "MOCK-122107.pdf",
+            "sha256": "81353f547296e6435fe366a25ca63761e1380203c10dc0a2fde44065582801e8",
+            "page": 1,
+            "excerpt": "2 session(s) per week",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "duration": {
+        "value": 75,
+        "classification": "observed",
+        "unit": "minutes",
+        "evidence": [
+          {
+            "document_id": "doc_81353f547296",
+            "filename": "MOCK-122107.pdf",
+            "sha256": "81353f547296e6435fe366a25ca63761e1380203c10dc0a2fde44065582801e8",
+            "page": 1,
+            "excerpt": "each 75 min.",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "section_count": {
+        "value": 1,
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_81353f547296",
+            "filename": "MOCK-122107.pdf",
+            "sha256": "81353f547296e6435fe366a25ca63761e1380203c10dc0a2fde44065582801e8",
+            "page": 1,
+            "excerpt": "sections: 1",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "student_count": {
+        "value": null,
+        "classification": "missing",
+        "unit": null,
+        "evidence": [],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "distinct_days": {
+        "value": true,
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_81353f547296",
+            "filename": "MOCK-122107.pdf",
+            "sha256": "81353f547296e6435fe366a25ca63761e1380203c10dc0a2fde44065582801e8",
+            "page": 1,
+            "excerpt": "Sessions must take place on different days.",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "weekly_contact_minutes": {
+        "value": null,
+        "classification": "missing",
+        "unit": null,
+        "evidence": [],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      }
+    }
+  ],
+  "extraction_status": "extracted",
+  "review_status": "approved",
+  "validation_status": "valid",
+  "readiness_status": "needs_context",
+  "prompt_version": "1.2.2",
+  "model_id": "qwen3.5:9b",
+  "warnings": [],
+  "audit_trail": [
+    {
+      "timestamp_utc": "2026-12-13T09:48:02.383802+00:00",
+      "reviewer": "demo-reviewer",
+      "action": "edit",
+      "field_path": "components[0].distinct_days",
+      "old_value": null,
+      "new_value": false,
+      "old_classification": "missing",
+      "new_classification": "observed",
+      "reason": "Verified against source PDF page 1: 'No separate-day requirement.' for Exercise component -> distinct_days=false."
+    },
+    {
+      "timestamp_utc": "2026-12-13T09:48:02.384211+00:00",
+      "reviewer": "demo-reviewer",
+      "action": "approve",
+      "field_path": "/review_status",
+      "old_value": null,
+      "new_value": "approved",
+      "old_classification": null,
+      "new_classification": null,
+      "reason": "Verified against source PDF page 1: 'No separate-day requirement.' for Exercise component -> distinct_days=false."
+    },
+    {
+      "timestamp_utc": "2026-12-13T09:48:15.446860+00:00",
+      "reviewer": "demo-reviewer",
+      "action": "edit",
+      "field_path": "components[0].distinct_days",
+      "old_value": false,
+      "new_value": false,
+      "old_classification": "observed",
+      "new_classification": "observed",
+      "reason": "Verified against source PDF page 1: 'No separate-day requirement.' for Exercise component -> distinct_days=false."
+    },
+    {
+      "timestamp_utc": "2026-12-13T09:48:15.447059+00:00",
+      "reviewer": "demo-reviewer",
+      "action": "approve",
+      "field_path": "/review_status",
+      "old_value": null,
+      "new_value": "approved",
+      "old_classification": null,
+      "new_classification": null,
+      "reason": "Verified against source PDF page 1: 'No separate-day requirement.' for Exercise component -> distinct_days=false."
+    },
+    {
+      "timestamp_utc": "2026-12-13T09:57:31.170088+00:00",
+      "reviewer": "demo-reviewer",
+      "action": "edit",
+      "field_path": "distinct_days",
+      "old_value": false,
+      "new_value": false,
+      "old_classification": "observed",
+      "new_classification": "observed",
+      "reason": "Verified against source PDF page 1: 'No separate-day requirement.' for Exercise component -> distinct_days=false."
+    },
+    {
+      "timestamp_utc": "2026-12-13T09:57:31.170509+00:00",
+      "reviewer": "demo-reviewer",
+      "action": "approve",
+      "field_path": "/review_status",
+      "old_value": null,
+      "new_value": "approved",
+      "old_classification": null,
+      "new_classification": null,
+      "reason": "Verified against source PDF page 1: 'No separate-day requirement.' for Exercise component -> distinct_days=false."
+    },
+    {
+      "timestamp_utc": "2026-12-13T09:58:09.491973+00:00",
+      "reviewer": "demo-reviewer",
+      "action": "edit",
+      "field_path": "distinct_days",
+      "old_value": false,
+      "new_value": false,
+      "old_classification": "observed",
+      "new_classification": "observed",
+      "reason": "Verified against source PDF page 1: 'No separate-day requirement.' for Exercise component -> distinct_days=false."
+    },
+    {
+      "timestamp_utc": "2026-12-13T09:58:09.492197+00:00",
+      "reviewer": "demo-reviewer",
+      "action": "approve",
+      "field_path": "/review_status",
+      "old_value": null,
+      "new_value": "approved",
+      "old_classification": null,
+      "new_classification": null,
+      "reason": "Verified against source PDF page 1: 'No separate-day requirement.' for Exercise component -> distinct_days=false."
+    }
+  ]
+}

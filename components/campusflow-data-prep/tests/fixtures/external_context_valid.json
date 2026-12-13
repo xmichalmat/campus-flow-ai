@@ -1,0 +1,181 @@
+{
+  "dataset_id": "SYNTH:DEMO:01",
+  "revision": 1,
+  "name": "Synthetic Stage 0 Demo",
+  "academic_period": "2026/2027-ZS",
+  "data_kind": "synthetic",
+  "calendar": {
+    "days": [
+      0,
+      1,
+      2
+    ],
+    "periods": [
+      {
+        "period": 0,
+        "start_minute": 480,
+        "end_minute": 555
+      },
+      {
+        "period": 1,
+        "start_minute": 570,
+        "end_minute": 645
+      }
+    ]
+  },
+  "buildings": [
+    {
+      "building_id": "B:A",
+      "dominant_type": "BASIC",
+      "travel_minutes": {
+        "B:A": 0,
+        "B:B": 10
+      }
+    },
+    {
+      "building_id": "B:B",
+      "dominant_type": "COMPUTER",
+      "travel_minutes": {
+        "B:A": 10,
+        "B:B": 0
+      }
+    }
+  ],
+  "rooms": [
+    {
+      "room_id": "R:A1",
+      "building_id": "B:A",
+      "room_type": "BASIC",
+      "capacity": 40,
+      "equipment": {
+        "pc_count": 0,
+        "chemistry_count": 0,
+        "electro_count": 0,
+        "isolated_circuit": false,
+        "board": "WHITEBOARD"
+      },
+      "unavailable_slots": []
+    },
+    {
+      "room_id": "R:B1",
+      "building_id": "B:B",
+      "room_type": "COMPUTER",
+      "capacity": 20,
+      "equipment": {
+        "pc_count": 20,
+        "chemistry_count": 0,
+        "electro_count": 0,
+        "isolated_circuit": false,
+        "board": "SMART"
+      },
+      "unavailable_slots": []
+    }
+  ],
+  "teachers": [
+    {
+      "teacher_id": "TCH-01",
+      "course_ids": [],
+      "unavailable_slots": [],
+      "preferred_periods": [
+        0
+      ]
+    },
+    {
+      "teacher_id": "TCH-02",
+      "course_ids": [],
+      "unavailable_slots": [],
+      "preferred_periods": [
+        1
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "G:CS1",
+      "name": "Computer Science 1"
+    },
+    {
+      "group_id": "G:CS2",
+      "name": "Computer Science 2"
+    }
+  ],
+  "students": [
+    {
+      "student_id": "U:1",
+      "group_id": "G:CS1",
+      "enrolled_section_ids": [
+        "S:SYN-101:LECTURE:1",
+        "S:SYN-101:EXERCISE:1"
+      ],
+      "unavailable_slots": []
+    },
+    {
+      "student_id": "U:2",
+      "group_id": "G:CS2",
+      "enrolled_section_ids": [
+        "S:SYN-101:LECTURE:1",
+        "S:SYN-101:EXERCISE:2"
+      ],
+      "unavailable_slots": []
+    }
+  ],
+  "agents": [
+    {
+      "agent_id": "A:CS1",
+      "group_id": "G:CS1",
+      "home_building_id": "B:A",
+      "theme": "CS1",
+      "memberships": []
+    },
+    {
+      "agent_id": "A:CS2",
+      "group_id": "G:CS2",
+      "home_building_id": "B:B",
+      "theme": "CS2",
+      "memberships": []
+    }
+  ],
+  "component_bindings": [
+    {
+      "course_code": "SYN-101",
+      "activity_type": "lecture",
+      "owner_agent_id": "A:CS1",
+      "teacher_id": "TCH-01",
+      "group_priorities": {
+        "G:CS1": "P",
+        "G:CS2": "P"
+      },
+      "section_groups": [
+        [
+          "G:CS1",
+          "G:CS2"
+        ]
+      ],
+      "allowed_room_ids": [
+        "R:A1"
+      ]
+    },
+    {
+      "course_code": "SYN-101",
+      "activity_type": "exercise",
+      "owner_agent_id": "A:CS1",
+      "teacher_id": "TCH-02",
+      "group_priorities": {
+        "G:CS1": "P",
+        "G:CS2": "P"
+      },
+      "section_groups": [
+        [
+          "G:CS1"
+        ],
+        [
+          "G:CS2"
+        ]
+      ],
+      "allowed_room_ids": [
+        "R:B1"
+      ]
+    }
+  ],
+  "include_provenance": true
+}

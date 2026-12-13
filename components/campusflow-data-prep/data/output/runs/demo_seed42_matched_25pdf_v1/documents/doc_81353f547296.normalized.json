@@ -1,0 +1,29 @@
+{
+  "document_id": "doc_81353f547296",
+  "original_filename": "MOCK-122107.pdf",
+  "sha256": "81353f547296e6435fe366a25ca63761e1380203c10dc0a2fde44065582801e8",
+  "page_count": 1,
+  "status": "ok",
+  "status_reason": null,
+  "normalized_text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nCourse information sheet\nMechanické vlastnosti dřeva\nCourse code: MOCK-122107 / Credit value: 3 ECTS\nTeaching organisation Planning requirements\nExercise — 1 session(s) per week per section, Exercise: Instructor: T-0001; sections: 1;\neach 75 min. room: general classroom.\nNo separate-day requirement.\nLecture — 2 session(s) per week per section,\neach 75 min. Lecture: Instructor: T-0001; sections: 1;\nroom: general classroom.\nSessions must take place on different days.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-122107 | 1",
+  "segments": [
+    {
+      "segment_index": 0,
+      "start_page": 1,
+      "end_page": 1,
+      "text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nCourse information sheet\nMechanické vlastnosti dřeva\nCourse code: MOCK-122107 / Credit value: 3 ECTS\nTeaching organisation Planning requirements\nExercise — 1 session(s) per week per section, Exercise: Instructor: T-0001; sections: 1;\neach 75 min. room: general classroom.\nNo separate-day requirement.\nLecture — 2 session(s) per week per section,\neach 75 min. Lecture: Instructor: T-0001; sections: 1;\nroom: general classroom.\nSessions must take place on different days.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-122107 | 1",
+      "table_summaries": []
+    }
+  ],
+  "likely_multi_course": false,
+  "pages": [
+    {
+      "page": 1,
+      "text": "CAMPUSFLOW / TESTOVACÍ KATALOG\nCourse information sheet\nMechanické vlastnosti dřeva\nCourse code: MOCK-122107 / Credit value: 3 ECTS\nTeaching organisation Planning requirements\nExercise — 1 session(s) per week per section, Exercise: Instructor: T-0001; sections: 1;\neach 75 min. room: general classroom.\nNo separate-day requirement.\nLecture — 2 session(s) per week per section,\neach 75 min. Lecture: Instructor: T-0001; sections: 1;\nroom: general classroom.\nSessions must take place on different days.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-122107 | 1",
+      "char_count": 496,
+      "tables": [],
+      "has_images": false,
+      "is_low_text": false
+    }
+  ]
+}

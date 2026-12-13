@@ -1,0 +1,29 @@
+{
+  "document_id": "doc_505a3c650bfa",
+  "original_filename": "MOCK-117559.pdf",
+  "sha256": "505a3c650bfa13ee833e6a1e8f8f37b6dda70450f31545e988f9bffef6cf2c62",
+  "page_count": 1,
+  "status": "ok",
+  "status_reason": null,
+  "normalized_text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nSylabus / popis předmětu\nZáklady obrábění dřeva I\nKód předmětu: MOCK-117559\nKreditové ohodnocení: 6 ECTS\nRozsah a organizace kontaktní výuky\nPřednáška — 2 blok(y) týdně na paralelku, délka bloku 75 min.\nVyučující: T-0001; počet paralelek: 1; typ prostoru: běžná učebna.\nBloky musí být v různých dnech.\nPoznámka: kreditová zátěž zahrnuje i samostatnou práci. Záznam neuvádí termíny rozvrhu.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-117559 | 1",
+  "segments": [
+    {
+      "segment_index": 0,
+      "start_page": 1,
+      "end_page": 1,
+      "text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nSylabus / popis předmětu\nZáklady obrábění dřeva I\nKód předmětu: MOCK-117559\nKreditové ohodnocení: 6 ECTS\nRozsah a organizace kontaktní výuky\nPřednáška — 2 blok(y) týdně na paralelku, délka bloku 75 min.\nVyučující: T-0001; počet paralelek: 1; typ prostoru: běžná učebna.\nBloky musí být v různých dnech.\nPoznámka: kreditová zátěž zahrnuje i samostatnou práci. Záznam neuvádí termíny rozvrhu.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-117559 | 1",
+      "table_summaries": []
+    }
+  ],
+  "likely_multi_course": false,
+  "pages": [
+    {
+      "page": 1,
+      "text": "CAMPUSFLOW / TESTOVACÍ KATALOG\nSylabus / popis předmětu\nZáklady obrábění dřeva I\nKód předmětu: MOCK-117559\nKreditové ohodnocení: 6 ECTS\nRozsah a organizace kontaktní výuky\nPřednáška — 2 blok(y) týdně na paralelku, délka bloku 75 min.\nVyučující: T-0001; počet paralelek: 1; typ prostoru: běžná učebna.\nBloky musí být v různých dnech.\nPoznámka: kreditová zátěž zahrnuje i samostatnou práci. Záznam neuvádí termíny rozvrhu.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-117559 | 1",
+      "char_count": 425,
+      "tables": [],
+      "has_images": false,
+      "is_low_text": false
+    }
+  ]
+}

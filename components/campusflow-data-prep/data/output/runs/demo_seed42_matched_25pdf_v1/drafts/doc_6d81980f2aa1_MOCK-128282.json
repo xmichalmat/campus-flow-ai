@@ -1,0 +1,267 @@
+{
+  "schema_version": "course_draft/1.0",
+  "draft_id": "doc_6d81980f2aa1:MOCK-128282",
+  "source_document_id": "doc_6d81980f2aa1",
+  "source_filename": "MOCK-128282.pdf",
+  "source_sha256": "6d81980f2aa18caea0f368e1be0df97240e527ff41f08f07568e3cfcfe3409bb",
+  "course_code": {
+    "value": "MOCK-128282",
+    "classification": "observed",
+    "unit": null,
+    "evidence": [
+      {
+        "document_id": "doc_6d81980f2aa1",
+        "filename": "MOCK-128282.pdf",
+        "sha256": "6d81980f2aa18caea0f368e1be0df97240e527ff41f08f07568e3cfcfe3409bb",
+        "page": 1,
+        "excerpt": "MOCK-128282",
+        "table_index": null
+      }
+    ],
+    "transformation_rule": null,
+    "review_status": "unreviewed",
+    "notes": null,
+    "llm_confidence": null,
+    "alternatives": []
+  },
+  "course_name": {
+    "value": "Mezinárodní účetní standardy",
+    "classification": "observed",
+    "unit": null,
+    "evidence": [
+      {
+        "document_id": "doc_6d81980f2aa1",
+        "filename": "MOCK-128282.pdf",
+        "sha256": "6d81980f2aa18caea0f368e1be0df97240e527ff41f08f07568e3cfcfe3409bb",
+        "page": 1,
+        "excerpt": "Mezinárodní účetní standardy",
+        "table_index": null
+      }
+    ],
+    "transformation_rule": null,
+    "review_status": "unreviewed",
+    "notes": null,
+    "llm_confidence": null,
+    "alternatives": []
+  },
+  "credits": {
+    "value": 4,
+    "classification": "observed",
+    "unit": null,
+    "evidence": [
+      {
+        "document_id": "doc_6d81980f2aa1",
+        "filename": "MOCK-128282.pdf",
+        "sha256": "6d81980f2aa18caea0f368e1be0df97240e527ff41f08f07568e3cfcfe3409bb",
+        "page": 1,
+        "excerpt": "Kreditová hodnota: 4 ECTS",
+        "table_index": null
+      }
+    ],
+    "transformation_rule": null,
+    "review_status": "unreviewed",
+    "notes": null,
+    "llm_confidence": null,
+    "alternatives": []
+  },
+  "academic_context": {
+    "value": null,
+    "classification": "missing",
+    "unit": null,
+    "evidence": [],
+    "transformation_rule": null,
+    "review_status": "unreviewed",
+    "notes": null,
+    "llm_confidence": null,
+    "alternatives": []
+  },
+  "priorities": [],
+  "components": [
+    {
+      "component_id": "comp-1",
+      "activity_type": {
+        "value": "lecture",
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_6d81980f2aa1",
+            "filename": "MOCK-128282.pdf",
+            "sha256": "6d81980f2aa18caea0f368e1be0df97240e527ff41f08f07568e3cfcfe3409bb",
+            "page": 1,
+            "excerpt": "Přednáška",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "teacher_refs": {
+        "value": [
+          "T-0004"
+        ],
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_6d81980f2aa1",
+            "filename": "MOCK-128282.pdf",
+            "sha256": "6d81980f2aa18caea0f368e1be0df97240e527ff41f08f07568e3cfcfe3409bb",
+            "page": 1,
+            "excerpt": "T-0004",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "room_type": {
+        "value": "BASIC",
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_6d81980f2aa1",
+            "filename": "MOCK-128282.pdf",
+            "sha256": "6d81980f2aa18caea0f368e1be0df97240e527ff41f08f07568e3cfcfe3409bb",
+            "page": 1,
+            "excerpt": "běžná učebna",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "room_equipment_requirements": {
+        "value": null,
+        "classification": "missing",
+        "unit": null,
+        "evidence": [],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "frequency": {
+        "value": 2,
+        "classification": "observed",
+        "unit": "per_week",
+        "evidence": [
+          {
+            "document_id": "doc_6d81980f2aa1",
+            "filename": "MOCK-128282.pdf",
+            "sha256": "6d81980f2aa18caea0f368e1be0df97240e527ff41f08f07568e3cfcfe3409bb",
+            "page": 1,
+            "excerpt": "2",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "duration": {
+        "value": 75,
+        "classification": "observed",
+        "unit": "minutes",
+        "evidence": [
+          {
+            "document_id": "doc_6d81980f2aa1",
+            "filename": "MOCK-128282.pdf",
+            "sha256": "6d81980f2aa18caea0f368e1be0df97240e527ff41f08f07568e3cfcfe3409bb",
+            "page": 1,
+            "excerpt": "75",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "section_count": {
+        "value": 1,
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_6d81980f2aa1",
+            "filename": "MOCK-128282.pdf",
+            "sha256": "6d81980f2aa18caea0f368e1be0df97240e527ff41f08f07568e3cfcfe3409bb",
+            "page": 1,
+            "excerpt": "1",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "student_count": {
+        "value": null,
+        "classification": "missing",
+        "unit": null,
+        "evidence": [],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "distinct_days": {
+        "value": true,
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_6d81980f2aa1",
+            "filename": "MOCK-128282.pdf",
+            "sha256": "6d81980f2aa18caea0f368e1be0df97240e527ff41f08f07568e3cfcfe3409bb",
+            "page": 1,
+            "excerpt": "Přednáška: výuka v různých dnech povinná",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "weekly_contact_minutes": {
+        "value": null,
+        "classification": "missing",
+        "unit": null,
+        "evidence": [],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      }
+    }
+  ],
+  "extraction_status": "extracted",
+  "review_status": "unreviewed",
+  "validation_status": "valid",
+  "readiness_status": "needs_context",
+  "prompt_version": "1.2.2",
+  "model_id": "qwen3.5:9b",
+  "warnings": [],
+  "audit_trail": []
+}

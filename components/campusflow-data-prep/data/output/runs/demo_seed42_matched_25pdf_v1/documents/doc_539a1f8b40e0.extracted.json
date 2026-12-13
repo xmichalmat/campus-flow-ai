@@ -1,0 +1,33 @@
+{
+  "document_id": "doc_539a1f8b40e0",
+  "original_filename": "MOCK-122108.pdf",
+  "source_path": "data/demo/input/syllabi/MOCK-122108.pdf",
+  "sha256": "539a1f8b40e0580bd706c6b7fb61ddf7e492c4851450ba19bbbd011f7b9df6e0",
+  "file_size_bytes": 45879,
+  "page_count": 2,
+  "status": "ok",
+  "status_reason": null,
+  "pages": [
+    {
+      "page": 1,
+      "text": "CAMPUSFLOW / TESTOVACÍ KATALOG\nKarta předmětu / identifikace\nEkonomika dřevozpracujícího podniku\nKód předmětu: MOCK-122108 | Kredity ECTS: 6\nOrganizace kontaktní výuky je uvedena na následující straně. Počty kreditů nejsou hodinovou\ndotací.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-122108 | 1",
+      "char_count": 275,
+      "tables": [],
+      "has_images": false,
+      "is_low_text": false
+    },
+    {
+      "page": 2,
+      "text": "CAMPUSFLOW / TESTOVACÍ KATALOG\nOrganizace výuky\nPředmět MOCK-122108\nPřednáška — 2 blok(y) týdně na paralelku, délka bloku 75 min.\nVyučující: T-0002; počet paralelek: 1; typ prostoru: běžná učebna.\nBloky musí být v různých dnech.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-122108 | 2",
+      "char_count": 260,
+      "tables": [],
+      "has_images": false,
+      "is_low_text": false
+    }
+  ],
+  "total_chars": 535,
+  "low_text_pages": [],
+  "detected_languages": [
+    "cs/sk"
+  ]
+}

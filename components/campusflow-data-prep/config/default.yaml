@@ -1,0 +1,30 @@
+# Default runtime configuration for campusflow-data-prep.
+# Secrets must never be placed here; use environment variable names only.
+
+llm:
+  provider: ollama
+  base_url: http://127.0.0.1:11434
+  model: qwen3.5:9b
+  temperature: 0.01
+  timeout_seconds: 120
+  max_retries: 2
+  max_output_tokens: 4096
+  api_key_env: null
+
+execution:
+  concurrency: 1
+  allow_paid_api: false
+  allow_cloud_processing: false
+
+limits:
+  max_file_size_bytes: 26214400
+  max_pages: 100
+  max_output_chars: 200000
+  min_chars_per_page_for_text: 25
+
+storage:
+  runs_dir: data/output/runs
+
+prompt:
+  path: prompts/course_extraction_v1.md
+  version: "1.2.2"

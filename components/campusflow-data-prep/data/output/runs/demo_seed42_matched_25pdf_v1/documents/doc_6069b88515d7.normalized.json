@@ -1,0 +1,29 @@
+{
+  "document_id": "doc_6069b88515d7",
+  "original_filename": "MOCK-167458.pdf",
+  "sha256": "6069b88515d71f6ad2b8656e220831de04667ae6afba6e37982733fc9eb45726",
+  "page_count": 1,
+  "status": "ok",
+  "status_reason": null,
+  "normalized_text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nCourse information sheet\nLepidla, plasty a nátěrové hmoty (B-VDN)\nCourse code: MOCK-167458 / Credit value: 4 ECTS\nTeaching organisation Planning requirements\nLecture — 2 session(s) per week per section, Lecture: Instructor: T-0006; sections: 1;\neach 75 min. room: general classroom.\nSessions must take place on different days.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-167458 | 1",
+  "segments": [
+    {
+      "segment_index": 0,
+      "start_page": 1,
+      "end_page": 1,
+      "text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nCourse information sheet\nLepidla, plasty a nátěrové hmoty (B-VDN)\nCourse code: MOCK-167458 / Credit value: 4 ECTS\nTeaching organisation Planning requirements\nLecture — 2 session(s) per week per section, Lecture: Instructor: T-0006; sections: 1;\neach 75 min. room: general classroom.\nSessions must take place on different days.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-167458 | 1",
+      "table_summaries": []
+    }
+  ],
+  "likely_multi_course": false,
+  "pages": [
+    {
+      "page": 1,
+      "text": "CAMPUSFLOW / TESTOVACÍ KATALOG\nCourse information sheet\nLepidla, plasty a nátěrové hmoty (B-VDN)\nCourse code: MOCK-167458 / Credit value: 4 ECTS\nTeaching organisation Planning requirements\nLecture — 2 session(s) per week per section, Lecture: Instructor: T-0006; sections: 1;\neach 75 min. room: general classroom.\nSessions must take place on different days.\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-167458 | 1",
+      "char_count": 372,
+      "tables": [],
+      "has_images": false,
+      "is_low_text": false
+    }
+  ]
+}

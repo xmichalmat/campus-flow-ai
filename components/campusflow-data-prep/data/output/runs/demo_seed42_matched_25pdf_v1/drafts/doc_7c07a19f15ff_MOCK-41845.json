@@ -1,0 +1,267 @@
+{
+  "schema_version": "course_draft/1.0",
+  "draft_id": "doc_7c07a19f15ff:MOCK-41845",
+  "source_document_id": "doc_7c07a19f15ff",
+  "source_filename": "MOCK-41845.pdf",
+  "source_sha256": "7c07a19f15ff11fc026fd62cd51819b3969068d0386a9377984ba95bc43576bd",
+  "course_code": {
+    "value": "MOCK-41845",
+    "classification": "observed",
+    "unit": null,
+    "evidence": [
+      {
+        "document_id": "doc_7c07a19f15ff",
+        "filename": "MOCK-41845.pdf",
+        "sha256": "7c07a19f15ff11fc026fd62cd51819b3969068d0386a9377984ba95bc43576bd",
+        "page": 1,
+        "excerpt": "Kód předmětu: MOCK-41845",
+        "table_index": null
+      }
+    ],
+    "transformation_rule": null,
+    "review_status": "unreviewed",
+    "notes": null,
+    "llm_confidence": null,
+    "alternatives": []
+  },
+  "course_name": {
+    "value": "Geodézie",
+    "classification": "observed",
+    "unit": null,
+    "evidence": [
+      {
+        "document_id": "doc_7c07a19f15ff",
+        "filename": "MOCK-41845.pdf",
+        "sha256": "7c07a19f15ff11fc026fd62cd51819b3969068d0386a9377984ba95bc43576bd",
+        "page": 1,
+        "excerpt": "Geodézie",
+        "table_index": null
+      }
+    ],
+    "transformation_rule": null,
+    "review_status": "unreviewed",
+    "notes": null,
+    "llm_confidence": null,
+    "alternatives": []
+  },
+  "credits": {
+    "value": 6,
+    "classification": "observed",
+    "unit": null,
+    "evidence": [
+      {
+        "document_id": "doc_7c07a19f15ff",
+        "filename": "MOCK-41845.pdf",
+        "sha256": "7c07a19f15ff11fc026fd62cd51819b3969068d0386a9377984ba95bc43576bd",
+        "page": 1,
+        "excerpt": "Kredity ECTS: 6",
+        "table_index": null
+      }
+    ],
+    "transformation_rule": null,
+    "review_status": "unreviewed",
+    "notes": null,
+    "llm_confidence": null,
+    "alternatives": []
+  },
+  "academic_context": {
+    "value": null,
+    "classification": "missing",
+    "unit": null,
+    "evidence": [],
+    "transformation_rule": null,
+    "review_status": "unreviewed",
+    "notes": null,
+    "llm_confidence": null,
+    "alternatives": []
+  },
+  "priorities": [],
+  "components": [
+    {
+      "component_id": "comp-1",
+      "activity_type": {
+        "value": "lecture",
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_7c07a19f15ff",
+            "filename": "MOCK-41845.pdf",
+            "sha256": "7c07a19f15ff11fc026fd62cd51819b3969068d0386a9377984ba95bc43576bd",
+            "page": 2,
+            "excerpt": "Přednáška",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "teacher_refs": {
+        "value": [
+          "T-0007"
+        ],
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_7c07a19f15ff",
+            "filename": "MOCK-41845.pdf",
+            "sha256": "7c07a19f15ff11fc026fd62cd51819b3969068d0386a9377984ba95bc43576bd",
+            "page": 2,
+            "excerpt": "Vyučující: T-0007",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "room_type": {
+        "value": "BASIC",
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_7c07a19f15ff",
+            "filename": "MOCK-41845.pdf",
+            "sha256": "7c07a19f15ff11fc026fd62cd51819b3969068d0386a9377984ba95bc43576bd",
+            "page": 2,
+            "excerpt": "typ prostoru: běžná učebna",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "room_equipment_requirements": {
+        "value": null,
+        "classification": "missing",
+        "unit": null,
+        "evidence": [],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "frequency": {
+        "value": 2,
+        "classification": "observed",
+        "unit": "per_week",
+        "evidence": [
+          {
+            "document_id": "doc_7c07a19f15ff",
+            "filename": "MOCK-41845.pdf",
+            "sha256": "7c07a19f15ff11fc026fd62cd51819b3969068d0386a9377984ba95bc43576bd",
+            "page": 2,
+            "excerpt": "2 blok(y) týdně",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "duration": {
+        "value": 75,
+        "classification": "observed",
+        "unit": "minutes",
+        "evidence": [
+          {
+            "document_id": "doc_7c07a19f15ff",
+            "filename": "MOCK-41845.pdf",
+            "sha256": "7c07a19f15ff11fc026fd62cd51819b3969068d0386a9377984ba95bc43576bd",
+            "page": 2,
+            "excerpt": "délka bloku 75 min",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "section_count": {
+        "value": 1,
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_7c07a19f15ff",
+            "filename": "MOCK-41845.pdf",
+            "sha256": "7c07a19f15ff11fc026fd62cd51819b3969068d0386a9377984ba95bc43576bd",
+            "page": 2,
+            "excerpt": "počet paralelek: 1",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "student_count": {
+        "value": null,
+        "classification": "missing",
+        "unit": null,
+        "evidence": [],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "distinct_days": {
+        "value": true,
+        "classification": "observed",
+        "unit": null,
+        "evidence": [
+          {
+            "document_id": "doc_7c07a19f15ff",
+            "filename": "MOCK-41845.pdf",
+            "sha256": "7c07a19f15ff11fc026fd62cd51819b3969068d0386a9377984ba95bc43576bd",
+            "page": 2,
+            "excerpt": "Bloky musí být v různých dnech",
+            "table_index": null
+          }
+        ],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      },
+      "weekly_contact_minutes": {
+        "value": null,
+        "classification": "missing",
+        "unit": null,
+        "evidence": [],
+        "transformation_rule": null,
+        "review_status": "unreviewed",
+        "notes": null,
+        "llm_confidence": null,
+        "alternatives": []
+      }
+    }
+  ],
+  "extraction_status": "extracted",
+  "review_status": "unreviewed",
+  "validation_status": "valid",
+  "readiness_status": "needs_context",
+  "prompt_version": "1.2.2",
+  "model_id": "qwen3.5:9b",
+  "warnings": [],
+  "audit_trail": []
+}

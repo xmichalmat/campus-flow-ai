@@ -1,0 +1,44 @@
+{
+  "document_id": "doc_16bed41c618d",
+  "original_filename": "MOCK-122118.pdf",
+  "sha256": "16bed41c618db1556908aa498a9f51c2d6936b204eafdab2f7ae1dcc2c1c6c5e",
+  "page_count": 1,
+  "status": "ok",
+  "status_reason": null,
+  "normalized_text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nInformační list předmětu\nOdborný jazyk 1 – němčina\nIdentifikátor: MOCK-122118 • Kreditová hodnota: 5 ECTS\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor\n/ paralelka\nPřednáška 2 75 1 T-0002 běžná učebna\nPřednáška: výuka v různých dnech povinná\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-122118 | 1\n[[TABLE page=1 index=0]]\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor / paralelka\nPřednáška 2 75 1 T-0002 běžná učebna",
+  "segments": [
+    {
+      "segment_index": 0,
+      "start_page": 1,
+      "end_page": 1,
+      "text": "[[PAGE 1]]\nCAMPUSFLOW / TESTOVACÍ KATALOG\nInformační list předmětu\nOdborný jazyk 1 – němčina\nIdentifikátor: MOCK-122118 • Kreditová hodnota: 5 ECTS\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor\n/ paralelka\nPřednáška 2 75 1 T-0002 běžná učebna\nPřednáška: výuka v různých dnech povinná\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-122118 | 1\n[[TABLE page=1 index=0]]\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor / paralelka\nPřednáška 2 75 1 T-0002 běžná učebna",
+      "table_summaries": [
+        "[[TABLE page=1 index=0]]\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor / paralelka\nPřednáška 2 75 1 T-0002 běžná učebna"
+      ]
+    }
+  ],
+  "likely_multi_course": false,
+  "pages": [
+    {
+      "page": 1,
+      "text": "CAMPUSFLOW / TESTOVACÍ KATALOG\nInformační list předmětu\nOdborný jazyk 1 – němčina\nIdentifikátor: MOCK-122118 • Kreditová hodnota: 5 ECTS\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor\n/ paralelka\nPřednáška 2 75 1 T-0002 běžná učebna\nPřednáška: výuka v různých dnech povinná\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-122118 | 1",
+      "char_count": 307,
+      "tables": [
+        {
+          "page": 1,
+          "table_index": 0,
+          "rows": [
+            [
+              "Forma Bloků / týden Min / blok Paralelky Vyučující Prostor / paralelka"
+            ],
+            [
+              "Přednáška 2 75 1 T-0002 běžná učebna"
+            ]
+          ]
+        }
+      ],
+      "has_images": false,
+      "is_low_text": false
+    }
+  ]
+}

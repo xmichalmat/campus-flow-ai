@@ -1,0 +1,14 @@
+{
+  "dataset_id": "DEMO:SEED42:MATCHED",
+  "revision": 2,
+  "name": "CampusFlow Data Preparation Demo (small/seed-42-matched)",
+  "academic_period": "2026/2027-ZS",
+  "data_kind": "synthetic",
+  "include_provenance": true,
+  "provenance_notes": [
+    "Course identities, teaching components, frequencies, durations, room types, teachers, section counts, and distinct-day constraints were extracted from data/demo/input/syllabi/*.pdf by local Ollama qwen3.5:9b (temperature=0.01) with explicit audited manual corrections where needed.",
+    "Supplementary scheduling entities (calendar, buildings, travel times, rooms/equipment, groups, agents, pseudonymized students, study plan priorities, and ownership) are clearly labelled SYNTHETIC demonstration tables because the original CampusFlow source tables (mendelu-v0.3 campusflow/*.json) are not supplied in this workspace.",
+    "Revision 2 assigns all teaching components of the same academic course (e.g. lecture + exercise for MOCK-122107, MOCK-128277, MOCK-154525, MOCK-154527) to academically consistent student cohorts so enrolled students attend both required components.",
+    "No benchmark ground_truth files (expected.json or source_mapping.json) were read or substituted during extraction or supplementary table generation."
+  ]
+}

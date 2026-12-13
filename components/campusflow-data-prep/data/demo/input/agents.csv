@@ -1,0 +1,6 @@
+agent_id,group_id,home_building_id,theme
+A:1,G:1,B:MAIN,Wood Technology 1
+A:2,G:2,B:MAIN,Wood Technology 2
+A:3,G:3,B:MAIN,Furniture Design
+A:4,G:4,B:LAB,Forestry Management
+A:5,G:5,B:LAB,Applied Informatics

@@ -1,0 +1,38 @@
+{
+  "document_id": "doc_c0cb55cd947b",
+  "original_filename": "MOCK-122105.pdf",
+  "source_path": "data/demo/input/syllabi/MOCK-122105.pdf",
+  "sha256": "c0cb55cd947b0a9da7a44da0d3105281617f5b91af40d4661bfb24be7bdb3827",
+  "file_size_bytes": 45232,
+  "page_count": 1,
+  "status": "ok",
+  "status_reason": null,
+  "pages": [
+    {
+      "page": 1,
+      "text": "CAMPUSFLOW / TESTOVACÍ KATALOG\nInformační list předmětu\nLepidla, plasty a nátěrové hmoty\nIdentifikátor: MOCK-122105 • Kreditová hodnota: 4 ECTS\nForma Bloků / týden Min / blok Paralelky Vyučující Prostor\n/ paralelka\nPřednáška 2 75 1 T-0001 běžná učebna\nPřednáška: výuka v různých dnech povinná\nSyntetický dokument • nikoli oficiální univerzitní sylabus\nMOCK-122105 | 1",
+      "char_count": 314,
+      "tables": [
+        {
+          "page": 1,
+          "table_index": 0,
+          "rows": [
+            [
+              "Forma Bloků / týden Min / blok Paralelky Vyučující Prostor / paralelka"
+            ],
+            [
+              "Přednáška 2 75 1 T-0001 běžná učebna"
+            ]
+          ]
+        }
+      ],
+      "has_images": false,
+      "is_low_text": false
+    }
+  ],
+  "total_chars": 314,
+  "low_text_pages": [],
+  "detected_languages": [
+    "cs/sk"
+  ]
+}

@@ -1,0 +1,549 @@
+{
+  "$defs": {
+    "CourseDraft": {
+      "additionalProperties": false,
+      "description": "Versioned intermediate representation of an academic course and its components.",
+      "properties": {
+        "academic_context": {
+          "$ref": "#/$defs/FieldValue"
+        },
+        "audit_trail": {
+          "items": {
+            "$ref": "#/$defs/ReviewAuditEntry"
+          },
+          "title": "Audit Trail",
+          "type": "array"
+        },
+        "components": {
+          "items": {
+            "$ref": "#/$defs/TeachingComponentDraft"
+          },
+          "title": "Components",
+          "type": "array"
+        },
+        "course_code": {
+          "$ref": "#/$defs/FieldValue"
+        },
+        "course_name": {
+          "$ref": "#/$defs/FieldValue"
+        },
+        "credits": {
+          "$ref": "#/$defs/FieldValue"
+        },
+        "draft_id": {
+          "minLength": 1,
+          "title": "Draft Id",
+          "type": "string"
+        },
+        "extraction_status": {
+          "$ref": "#/$defs/ExtractionStatus",
+          "default": "extracted"
+        },
+        "model_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Id"
+        },
+        "priorities": {
+          "items": {
+            "$ref": "#/$defs/GroupPriorityDraft"
+          },
+          "title": "Priorities",
+          "type": "array"
+        },
+        "prompt_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prompt Version"
+        },
+        "readiness_status": {
+          "$ref": "#/$defs/ReadinessStatus",
+          "default": "not_ready"
+        },
+        "review_status": {
+          "$ref": "#/$defs/ReviewStatus",
+          "default": "unreviewed"
+        },
+        "schema_version": {
+          "const": "course_draft/1.0",
+          "default": "course_draft/1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "source_document_id": {
+          "minLength": 1,
+          "title": "Source Document Id",
+          "type": "string"
+        },
+        "source_filename": {
+          "minLength": 1,
+          "title": "Source Filename",
+          "type": "string"
+        },
+        "source_sha256": {
+          "maxLength": 64,
+          "minLength": 64,
+          "title": "Source Sha256",
+          "type": "string"
+        },
+        "validation_status": {
+          "$ref": "#/$defs/ValidationStatus",
+          "default": "not_validated"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "draft_id",
+        "source_document_id",
+        "source_filename",
+        "source_sha256"
+      ],
+      "title": "CourseDraft",
+      "type": "object"
+    },
+    "CoursePriority": {
+      "description": "Group/programme-specific course priority.",
+      "enum": [
+        "P",
+        "PV",
+        "V",
+        "unknown"
+      ],
+      "title": "CoursePriority",
+      "type": "string"
+    },
+    "EvidenceRef": {
+      "additionalProperties": false,
+      "description": "Source document provenance supporting an observed or ambiguous claim.",
+      "properties": {
+        "document_id": {
+          "minLength": 1,
+          "title": "Document Id",
+          "type": "string"
+        },
+        "excerpt": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "title": "Excerpt",
+          "type": "string"
+        },
+        "filename": {
+          "minLength": 1,
+          "title": "Filename",
+          "type": "string"
+        },
+        "page": {
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "sha256": {
+          "maxLength": 64,
+          "minLength": 64,
+          "title": "Sha256",
+          "type": "string"
+        },
+        "table_index": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Table Index"
+        }
+      },
+      "required": [
+        "document_id",
+        "filename",
+        "sha256",
+        "page",
+        "excerpt"
+      ],
+      "title": "EvidenceRef",
+      "type": "object"
+    },
+    "ExtractionStatus": {
+      "description": "Extraction lifecycle status.",
+      "enum": [
+        "extracted",
+        "partial",
+        "needs_ocr",
+        "malformed",
+        "failed"
+      ],
+      "title": "ExtractionStatus",
+      "type": "string"
+    },
+    "FieldClassification": {
+      "description": "Epistemic classification of every scheduling-relevant field.",
+      "enum": [
+        "observed",
+        "derived",
+        "inferred",
+        "missing",
+        "ambiguous"
+      ],
+      "title": "FieldClassification",
+      "type": "string"
+    },
+    "FieldValue": {
+      "additionalProperties": false,
+      "description": "Evidence-backed, explicitly classified value for a scheduling field.\n\nNote: llm_confidence is explicitly uncalibrated model metadata, not probability.",
+      "properties": {
+        "alternatives": {
+          "items": {},
+          "title": "Alternatives",
+          "type": "array"
+        },
+        "classification": {
+          "$ref": "#/$defs/FieldClassification",
+          "default": "missing"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "llm_confidence": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Llm Confidence"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
+        "review_status": {
+          "$ref": "#/$defs/ReviewStatus",
+          "default": "unreviewed"
+        },
+        "transformation_rule": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Transformation Rule"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "value": {
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "title": "FieldValue",
+      "type": "object"
+    },
+    "GroupPriorityDraft": {
+      "additionalProperties": false,
+      "description": "Programme- or group-specific P/PV/V priority (never universal).",
+      "properties": {
+        "classification": {
+          "$ref": "#/$defs/FieldClassification",
+          "default": "missing"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "group_or_programme": {
+          "minLength": 1,
+          "title": "Group Or Programme",
+          "type": "string"
+        },
+        "priority": {
+          "$ref": "#/$defs/CoursePriority",
+          "default": "unknown"
+        },
+        "review_status": {
+          "$ref": "#/$defs/ReviewStatus",
+          "default": "unreviewed"
+        }
+      },
+      "required": [
+        "group_or_programme"
+      ],
+      "title": "GroupPriorityDraft",
+      "type": "object"
+    },
+    "ReadinessStatus": {
+      "description": "Integration readiness status (distinct from schema validity).",
+      "enum": [
+        "not_ready",
+        "needs_context",
+        "ready_for_export",
+        "rejected"
+      ],
+      "title": "ReadinessStatus",
+      "type": "string"
+    },
+    "ReviewAuditEntry": {
+      "additionalProperties": false,
+      "description": "Immutable audit log record for manual corrections and review actions.",
+      "properties": {
+        "action": {
+          "enum": [
+            "edit",
+            "approve",
+            "reject",
+            "flag_review"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "field_path": {
+          "minLength": 1,
+          "title": "Field Path",
+          "type": "string"
+        },
+        "new_classification": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "New Classification"
+        },
+        "new_value": {
+          "default": null,
+          "title": "New Value"
+        },
+        "old_classification": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Old Classification"
+        },
+        "old_value": {
+          "default": null,
+          "title": "Old Value"
+        },
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "reviewer": {
+          "minLength": 1,
+          "title": "Reviewer",
+          "type": "string"
+        },
+        "timestamp_utc": {
+          "title": "Timestamp Utc",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reviewer",
+        "action",
+        "field_path",
+        "reason"
+      ],
+      "title": "ReviewAuditEntry",
+      "type": "object"
+    },
+    "ReviewStatus": {
+      "description": "Human review lifecycle status.",
+      "enum": [
+        "unreviewed",
+        "needs_review",
+        "approved",
+        "manually_corrected",
+        "rejected"
+      ],
+      "title": "ReviewStatus",
+      "type": "string"
+    },
+    "TeachingComponentDraft": {
+      "additionalProperties": false,
+      "description": "One schedulable teaching component (lecture, exercise, lab, seminar, other).",
+      "properties": {
+        "activity_type": {
+          "$ref": "#/$defs/FieldValue"
+        },
+        "component_id": {
+          "minLength": 1,
+          "title": "Component Id",
+          "type": "string"
+        },
+        "distinct_days": {
+          "$ref": "#/$defs/FieldValue"
+        },
+        "duration": {
+          "$ref": "#/$defs/FieldValue"
+        },
+        "frequency": {
+          "$ref": "#/$defs/FieldValue"
+        },
+        "room_equipment_requirements": {
+          "$ref": "#/$defs/FieldValue"
+        },
+        "room_type": {
+          "$ref": "#/$defs/FieldValue"
+        },
+        "section_count": {
+          "$ref": "#/$defs/FieldValue"
+        },
+        "student_count": {
+          "$ref": "#/$defs/FieldValue"
+        },
+        "teacher_refs": {
+          "$ref": "#/$defs/FieldValue"
+        },
+        "weekly_contact_minutes": {
+          "$ref": "#/$defs/FieldValue"
+        }
+      },
+      "required": [
+        "component_id"
+      ],
+      "title": "TeachingComponentDraft",
+      "type": "object"
+    },
+    "ValidationStatus": {
+      "description": "Deterministic validation outcome.",
+      "enum": [
+        "not_validated",
+        "valid",
+        "valid_with_warnings",
+        "invalid"
+      ],
+      "title": "ValidationStatus",
+      "type": "string"
+    }
+  },
+  "$id": "https://campusflow-data-prep.local/schemas/document_extraction_bundle_v1.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Collection of CourseDrafts extracted from a single document (supports multi-course PDFs).",
+  "properties": {
+    "courses": {
+      "items": {
+        "$ref": "#/$defs/CourseDraft"
+      },
+      "title": "Courses",
+      "type": "array"
+    },
+    "extraction_status": {
+      "$ref": "#/$defs/ExtractionStatus"
+    },
+    "schema_version": {
+      "const": "course_draft/1.0",
+      "default": "course_draft/1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "source_document_id": {
+      "title": "Source Document Id",
+      "type": "string"
+    },
+    "source_filename": {
+      "title": "Source Filename",
+      "type": "string"
+    },
+    "source_sha256": {
+      "title": "Source Sha256",
+      "type": "string"
+    },
+    "status_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Status Reason"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "source_document_id",
+    "source_filename",
+    "source_sha256",
+    "extraction_status"
+  ],
+  "title": "DocumentExtractionBundle",
+  "type": "object",
+  "x-schema-version": "course_draft/1.0"
+}

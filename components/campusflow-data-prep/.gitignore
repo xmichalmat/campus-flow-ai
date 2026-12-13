@@ -1,0 +1,74 @@
+# Virtual environments and Python caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# OS / editor artifacts
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Local secrets and credentials
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*secret*
+config/local.yaml
+config/*.local.yaml
+
+# Data directories (raw inputs, synthetic mock corpus, generated run outputs)
+data/input/*
+!data/input/.gitkeep
+data/mock/
+data/output/*
+!data/output/.gitkeep
+data/demo/output/*
+data/demo/input/syllabi/*.pdf
+
+# Credentials, model data and generated files
+.local/
+.envrc
+*.db-journal
+*.token
+*.p12
+*.pfx
+*.log
+*.tmp
+*.sqlite*
+*.db
+*.db-*
+*.gguf
+*.safetensors
+*.onnx
+*.pt
+*.zip
+._*
+ground_truth/
+expected.json
+source_mapping.json
+evaluation_metrics.json
+demo-feasibility-witness.json
+reference_schedule.json
+reference_solution.json
+
+# Audited synthetic assets shipped with the standalone prepared demo
+!data/demo/input/syllabi/MOCK-*.pdf
+!data/demo/output/campusflow_dataset_v1.zip
+!data/output/runs/
+data/output/runs/*
+!data/output/runs/demo_seed42_matched_25pdf_v1/

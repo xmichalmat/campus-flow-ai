@@ -1,0 +1,32 @@
+{
+  "documents": [
+    {
+      "filename": "single_course_en.pdf",
+      "course_code": "SYN-101",
+      "course_name": "Algorithms and Data Structures",
+      "credits": 6,
+      "components": [
+        {
+          "activity_type": "lecture",
+          "teacher_code": "TCH-01",
+          "room_type": "BASIC",
+          "blocks_per_section": 1,
+          "duration_minutes": 75,
+          "section_count": 1,
+          "distinct_days": false,
+          "weekly_contact_minutes": 75
+        },
+        {
+          "activity_type": "exercise",
+          "teacher_code": "TCH-02",
+          "room_type": "COMPUTER",
+          "blocks_per_section": 2,
+          "duration_minutes": 75,
+          "section_count": 2,
+          "distinct_days": true,
+          "weekly_contact_minutes": 150
+        }
+      ]
+    }
+  ]
+}

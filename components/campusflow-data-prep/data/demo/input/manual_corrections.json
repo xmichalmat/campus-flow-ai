@@ -1,0 +1,59 @@
+{
+  "description": "Explicit, auditable human review corrections verified by stable course_code, source_sha256, and component_activity_type (never relying on array index alone).",
+  "corrections": [
+    {
+      "draft_id": "doc_81353f547296:MOCK-122107",
+      "course_code": "MOCK-122107",
+      "expected_source_sha256": "81353f547296e6435fe366a25ca63761e1380203c10dc0a2fde44065582801e8",
+      "reviewer": "demo-reviewer",
+      "reason": "Verified against source PDF page 1: 'No separate-day requirement.' for Exercise component -> distinct_days=false.",
+      "edits": [
+        {
+          "component_activity_type": "exercise",
+          "field_path": "distinct_days",
+          "value": false,
+          "classification": "observed",
+          "evidence_page": 1,
+          "evidence_excerpt": "No separate-day requirement."
+        }
+      ],
+      "decision": "approve"
+    },
+    {
+      "draft_id": "doc_f284a80697f3:MOCK-154525",
+      "course_code": "MOCK-154525",
+      "expected_source_sha256": "f284a80697f3730a5f907165f8959724f6ea64cd543335b78e6f91a1eb13f9cb",
+      "reviewer": "demo-reviewer",
+      "reason": "Verified against source PDF page 1: 'No separate-day requirement.' for Exercise component -> distinct_days=false.",
+      "edits": [
+        {
+          "component_activity_type": "exercise",
+          "field_path": "distinct_days",
+          "value": false,
+          "classification": "observed",
+          "evidence_page": 1,
+          "evidence_excerpt": "No separate-day requirement."
+        }
+      ],
+      "decision": "approve"
+    },
+    {
+      "draft_id": "doc_50e04de259a4:MOCK-154527",
+      "course_code": "MOCK-154527",
+      "expected_source_sha256": "50e04de259a460ba6f756719870a34a8a34623e9f6b20ee1e44a5c167fa87bc4",
+      "reviewer": "demo-reviewer",
+      "reason": "Verified against source PDF page 2: 'Různé dny nejsou vyžadovány.' for Cvičení component -> distinct_days=false.",
+      "edits": [
+        {
+          "component_activity_type": "exercise",
+          "field_path": "distinct_days",
+          "value": false,
+          "classification": "observed",
+          "evidence_page": 2,
+          "evidence_excerpt": "Různé dny nejsou vyžadovány."
+        }
+      ],
+      "decision": "approve"
+    }
+  ]
+}

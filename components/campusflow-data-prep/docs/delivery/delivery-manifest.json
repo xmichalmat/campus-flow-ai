@@ -1,0 +1,67 @@
+{
+  "release_label": "1.0.0-demo",
+  "package_version": "1.0.0.dev0",
+  "readiness_classification": "READY_WITH_LIMITATIONS",
+  "created_at_utc": "2026-12-13T11:08:38.160717+00:00",
+  "delivered_files": {
+    "cf-data-prep-integration-handoff.zip": {
+      "sha256": "a264f4b1c536c7f3df049c48568fd66d1242ace2f44cb2f5818607d56a02004c",
+      "size_bytes": 1384057,
+      "entry_count": 256
+    },
+    "CF_DATA_PREP_INTEGRATION_HANDOFF.md": {
+      "sha256": "64c237d5623ea608739b78c69c857ffb4ae2a42d5e1b71e11bc529f3e195c3ea",
+      "size_bytes": 12750
+    }
+  },
+  "dataset": {
+    "dataset_id": "DEMO:SEED42:MATCHED",
+    "format_version": "campusflowai/1.0",
+    "revision": 2,
+    "data_kind": "synthetic",
+    "nested_path_in_handoff": "data/demo/output/campusflow_dataset_v1.zip",
+    "nested_dataset_zip_sha256": "8bcf655f380b78f475562d1f174ed57849453933b704ecabe45ff07e577f6431",
+    "dataset_manifest_sha256": "5b3b4b3abf1a33d5163fe5b4b1c351f96a746acc70750afd11703c15f9756f10",
+    "verified_entity_counts": {
+      "days": 5,
+      "periods": 6,
+      "buildings": 2,
+      "rooms": 13,
+      "teachers": 7,
+      "groups": 5,
+      "students": 50,
+      "agents": 5,
+      "courses": 29,
+      "sections": 29,
+      "events": 54
+    }
+  },
+  "feasibility": {
+    "status": "FEASIBLE",
+    "solver_backend": "builtin-mrv-csp",
+    "hard_violation_count": 0,
+    "witness_included_in_delivery": false
+  },
+  "remaining_integration_limitations": [
+    "Compatibility with the separate main CampusFlow runtime importer, solver, and UI has NOT been verified yet and must be tested inside the main CampusFlow repository.",
+    "Supplementary scheduling tables in data/demo/input/ are explicitly synthetic (data_kind: synthetic) because original mendelu-v0.3 campusflow/*.json tables were not supplied.",
+    "No OCR support for scanned/raster-only PDFs (explicit needs_ocr outcome).",
+    "Local sequential Ollama qwen3.5:9b inference averages ~40-48 seconds per PDF; human review remains required for ambiguous or omitted fields.",
+    "Requested runtime temperature is 0.01; effective applied temperature is not echoed by Ollama and is recorded as unknown.",
+    "Dependency ranges are declared in pyproject.toml without a pinned lockfile; setup.sh installs dependencies from a package index."
+  ],
+  "excluded_artifacts": [
+    "cf-data-prep-final-evidence.zip",
+    "demo-feasibility-witness.json",
+    "reference_schedule.json",
+    "reference_solution.json",
+    "ground_truth/",
+    "expected.json",
+    "source_mapping.json",
+    "evaluation_metrics.json",
+    "credentials / API keys",
+    "model weights",
+    ".venv/",
+    "data/mock/ (341-PDF benchmark corpus)"
+  ]
+}
