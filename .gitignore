@@ -16,7 +16,7 @@ __pycache__/
 *.token
 *.key
 checkpoints/
-runs/
+/runs/
 outputs/
 schedules/
 data/private/
@@ -56,3 +56,15 @@ benchmark-results/
 .vscode/
 .AppleDouble
 ._*
+
+# Frontend dependencies and generated output
+node_modules/
+dist-ssr/
+*.tsbuildinfo
+coverage/
+.vite/
+playwright-report/
+test-results/
+.playwright-mcp/
+*.local
+Thumbs.db
