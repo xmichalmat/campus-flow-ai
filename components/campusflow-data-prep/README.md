@@ -1,5 +1,7 @@
 # CampusFlow Data Preparation (`campusflow-data-prep`) — Release `1.0.0-demo`
 
+> **Integrated application notice (Update 1.5):** This component is integrated into the full **CampusFlow AI** application as an isolated non-shell subprocess managed by the local HTTP backend (supporting bulk PDF uploads, 12-table supplementary CSV/JSON/ZIP upload and atomic merge, automatic/mixed table generation, and canonical `campusflowai/1.0` packaging). Runtime compatibility with the CampusFlow scheduling engine has been verified end-to-end through Update 1.5. For full application setup (`setup.sh` / `start.sh`), see the canonical root [README.md](../../README.md) and [docs/INSTALLATION.md](../../docs/INSTALLATION.md). The instructions below document running `campusflow-prep` as a standalone CLI utility.
+
 Independent supporting utility (Python package version `1.0.0.dev0`, release label `1.0.0-demo`) that converts illustrative university documents (PDF syllabi + deterministic supplementary scheduling tables) into evidence-backed `CourseDraft` records and a validated `campusflowai/1.0` dataset ZIP package.
 
 > **Release scope & disclaimers:**

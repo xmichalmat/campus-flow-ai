@@ -1,4 +1,20 @@
-# CampusFlowAI UI (1.1 Mock MVP)
+# CampusFlowAI Web UI
+
+> **Integrated application notice (Update 1.5):** This directory is the integrated Czech React 19 + TypeScript + Vite frontend of **CampusFlow AI**, connected to the real local FastAPI/SSE backend, OR-Tools CP-SAT hybrid engine (`H68_ACTIVE`), Format Prepper pipeline, Dataset Editor, and constraint statistics.
+>
+> To install and run the complete application, use the repository root scripts (`PYTHON_BIN=python3.12 bash setup.sh` and `bash start.sh`) documented in the canonical root [README.md](../README.md) and [docs/INSTALLATION.md](../docs/INSTALLATION.md).
+>
+> For frontend-only unit tests and production builds:
+> ```bash
+> npm --prefix ui test -- --run
+> npm --prefix ui run build
+> ```
+>
+> The section below is preserved as historical/standalone developer documentation for the isolated in-browser mock mode (`?mock=1` in dev mode, never used in the production runtime).
+
+---
+
+## Historical Standalone Reference: UI 1.1 Mock MVP
 
 Web interface for CampusFlowAI, originally built to `CampusFlowAI_UI_SPEC_v1.0.md` (UI 1.0) and extended in **UI 1.1 Mock MVP** with Dashboard, standalone Timetable, History, safe mock Settings, CSV export, ScheduleDiff, manual move proposals, mock Schedule Assistant, light/dark/system themes, and resilient stream/storage lifecycle.
 

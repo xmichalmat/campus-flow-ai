@@ -1,55 +1,36 @@
-# Spuštění CampusFlow AI na macOS
+# Spuštění CampusFlow AI (Rychlý průvodce — Update 1.5)
 
-## Příprava
+> **Hlavní dokumentace:** Kompletní anglická dokumentace, podrobná instalace a řešení problémů jsou v kořenovém [README.md](../../README.md), [docs/INSTALLATION.md](../INSTALLATION.md) a [docs/TROUBLESHOOTING.md](../TROUBLESHOOTING.md). Pro ilustrovaný průchod aplikací Update 1.5 viz [docs/integration/update-1.5/WALKTHROUGH.md](update-1.5/WALKTHROUGH.md).
 
-Potřebujete Python 3.12, Node.js 22.12+ nebo 24, npm a běžící lokální aplikaci Ollama.
-V Ollama musí být dostupný `qwen3.5:4b`. Samostatná živá ukázka extrakce PDF používá
-`qwen3.5:9b`. Připravené demo používá uložené extrakce, takže druhý model nepotřebuje.
+## 1. Požadavky a instalace
 
-```sh
+Potřebujete Git, **Python 3.12+**, **Node.js 22+**, `npm`, `curl` a běžící lokální **Ollama** (`http://127.0.0.1:11434`).
+Pro běžné plánování stačí model `qwen3.5:4b`. Model `qwen3.5:9b` je volitelný a vyžaduje se pouze pro čerstvou extrakci PDF sylabů.
+
+```bash
+# 1. Stažení lokálního plánovacího modelu (jednorázově)
+ollama pull qwen3.5:4b
 ollama list
+
+# 2. Instalace prostředí (.venv, Format Prepper .venv) a build UI (jednorázově nebo po aktualizaci kódu)
 PYTHON_BIN=python3.12 bash setup.sh
+
+# 3. Spuštění aplikace (při každém spuštění)
 bash start.sh
 ```
 
-Instalace vytvoří `.venv/` pro backend a vlastní prostředí ve
-`components/campusflow-data-prep/.venv/`. Nainstaluje závislosti UI z
-`ui/package-lock.json` a sestaví frontend. Balíčky se instalují do lokálních
-prostředí. Start nic nestahuje z Ollama a nepřepisuje existující nastavení.
+## 2. Přihlášení a první plánování
 
-Otevřete `http://127.0.0.1:5173`. V úvodní obrazovce zvolte soubor
-`.local/app/decision_maker.token` z kořene repozitáře. Ve Finderu lze skryté soubory
-zobrazit pomocí Cmd+Shift+tečka. Token se načte pouze do paměti karty a po obnově
-stránky se vybírá znovu. Prohlížeč posílá požadavky na stejný origin. Lokální proxy
-předává `/api/v1/` backendu na portu 8000.
+1. Otevřete adresu vypsanou skriptem `start.sh` (výchozí `http://127.0.0.1:5173`).
+2. V obrazovce **Přihlášení do CampusFlow** vyberte soubor `.local/app/decision_maker.token` (na macOS zobrazíte skrytou složku `.local` zkratkou **`Cmd + Shift + .`**). Token se drží pouze v paměti prohlížeče; po obnově stránky jej vyberte znovu.
+3. V sekci **Datasety** klikněte na **Vybrat ZIP** a nahrajte normalizovaný dataset **bez rozbalování**:
+   - **Hlavní demonstrační dataset (v kořeni repozitáře):** `MENDELU_LARGE_campusflow_v1.zip` (268 událostí) — po importu potvrďte tlačítkem **Povolit lokální zpracování** (lokální souhlas na 24 hodin, nepovoluje externí cloud).
+   - **Menší syntetický demo dataset:** `components/campusflow-data-prep/data/demo/output/campusflow_dataset_v1.zip` (54 událostí, bez nutnosti lokálního hybridního souhlasu).
+   - Volitelně lze dataset upravit v **Datasety → Upravit dataset** (nová neměnná revize) nebo připravit vlastní dataset z PDF a 12 tabulek v rozbalitelné sekci přípravy dat.
+4. V sekci **Nastavení** ověřte nalezené lokální modely Ollama, vyberte `qwen3.5:4b` jako **Hlavní model pro plánování** a klikněte na **Uložit nastavení**.
+5. V sekci **Plánování** potvrďte stav **Připraveno ke spuštění** a klikněte na **Spustit plánování**.
+6. Po dokončení zkontrolujte obrazovku **Výsledek** (**Tvrdé podmínky** `H01–H11`, **Měkké preference**, **Úplnost rozvrhu** a rozbalitelné **Podrobnosti statistik**), prohlédněte týdenní mřížku v **Rozvrh** a klikněte na **Stáhnout export (ZIP)** (obsahuje i `constraint-statistics.json`).
 
-## Průchod
+## 3. Ukončení a vlastní porty
 
-1. V **Nastavení** ověřte dostupnost modelů a přiřazení rolí.
-2. V **Datasety** spusťte **Připravit syntetické demo**. Znovu použije ověřené extrakce
-   a tři auditované opravy. Alternativně nahrajte původní soubor
-   `components/campusflow-data-prep/data/demo/output/campusflow_dataset_v1.zip`.
-3. Otevřete **Plánování**, vyberte tvorbu nového rozvrhu, přečtěte oznámení o místní
-   simulaci a spusťte běh. Sledujte rozvrh, rozhodnutí a zdroje událostí.
-4. Ve **Výsledku** zkontrolujte nezávislou validaci a metriky a stáhněte ZIP.
-   Náhled měkké preference vyžaduje samostatné schválení, pokud backend vrátí
-   platný návrh.
-
-Tlačítko **Živá extrakce jednoho PDF** je samostatná krátká ukázka. Výstup vyžaduje
-kontrolu a nepřechází do plánování.
-
-Ukončete aplikaci pomocí Ctrl+C v terminálu, ze kterého jste ji spustili. Trvalý stav
-a přístupové soubory zůstanou v `.local/app/`.
-
-## Konfigurace
-
-Změňte role v soukromé kopii `integration/backend/config.example.toml`, například
-v `.local/app-config.toml`. Načtěte ji pomocí
-`CAMPUSFLOW_CONFIG=.local/app-config.toml bash start.sh`. Pro vlastní porty nastavte
-`CAMPUSFLOW_BACKEND_PORT` a `CAMPUSFLOW_FRONTEND_PORT` a ve své kopii TOML
-přidejte přesný origin frontendu do `origins`. Start u obsazeného portu skončí
-s diagnostikou. Existující lokální data lze přesměrovat pomocí `CAMPUSFLOW_STATE`.
-
-UI zobrazuje stav modelů. Přiřazení se mění v nastavení hostitele a načítá se při
-startu. Požadovaná teplota je `0.01`. Aplikace nepoužívá placené poskytovatele.
-Explicitní vývojový simulátor je dostupný pouze v dev režimu s `?mock=1`.
+Aplikaci ukončete zkratkou **`Ctrl-C`** v terminálu. Stav, importované datasety, revize, nastavení modelů a historie běhů zůstanou zachovány v `.local/app/`. Pro vlastní porty nebo druhou izolovanou instanci viz [docs/INSTALLATION.md](../INSTALLATION.md#5-running-on-custom-ports-or-a-second-isolated-instance).
