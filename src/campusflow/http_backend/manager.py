@@ -24,6 +24,7 @@ from campusflow.phase6_6.transport import LOCAL_ALLOWLIST, CampaignLedger, Model
 from campusflow.phase6_8.engine import POLICY, Config
 from campusflow.phase6_8.service import HybridBackend, NOTICE
 
+from .settings import Settings
 from .storage import Journal, fsync_directory, private_directory, private_read
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -89,6 +90,7 @@ class Manager:
         self.active_control = {}
         self.closing = False
         self.inventory = inventory or Inventory()
+        self.settings = Settings(self.state, model_assignments)
         self.model_assignments = dict(model_assignments)
         provider,transport=("ollama","AUTONOMOUS_HTTP") if router is None else ("mock","MOCK")
         self.model_specs = {r:ModelSpec(provider,m,0.01,transport_mode=transport,max_output_tokens=96,context_size=2048)
@@ -281,6 +283,23 @@ class Manager:
     def release_preparation_inference(self):
         with self.lock:
             self.preparation_inference=False
+
+    def provider_settings(self):
+        with self.lock:
+            inventory=self.inventory() if self.settings.value.providers["ollama"].enabled else {}
+            return self.settings.view(inventory)
+
+    def update_provider_settings(self, body):
+        with self.lock:
+            self.ensure_idle()
+            self.settings.update(body)
+            return self.provider_settings()
+
+    def check_provider(self, provider):
+        with self.lock:
+            profile=self.settings.value.providers[provider]
+            inventory=self.inventory() if provider=="ollama" and profile.enabled else {}
+            return self.settings.check(provider,inventory)
 
     def get_models(self):
         visible=self.inventory()

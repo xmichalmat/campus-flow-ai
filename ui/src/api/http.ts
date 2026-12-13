@@ -10,6 +10,26 @@ interface ModelSettings {
   ready: boolean;
 }
 
+export type ProviderId = 'ollama' | 'openrouter' | 'cloudflare' | 'gemini' | 'groq';
+export type ModelRole = 'default' | 'QUALITY_STRATEGY' | 'PEER' | 'PREFERENCE' | 'PDF_EXTRACTION';
+export interface ProviderProfile {
+  enabled: boolean; model: string; account_id: string | null; base_url: string | null;
+}
+export interface ModelSelection { provider: ProviderId; model: string | null }
+export interface ProviderConfig {
+  revision: number; local_only: boolean;
+  providers: Record<ProviderId, ProviderProfile>;
+  assignments: Record<ModelRole, ModelSelection>;
+  owner_overrides: Record<string, Record<string, ModelSelection>>;
+  credentials: Record<ProviderId, boolean>;
+  available_local_models: string[];
+  requested_temperature: number;
+}
+export interface ProviderCheck {
+  status: string; models: string[]; missing: string[];
+  metadata_checked: boolean; inference_verified: boolean;
+}
+
 interface WireAssignment extends Omit<Assignment, 'period_id'> { period: number }
 interface WireRun {
   run_id: string; parent_run_id: string | null; dataset_fingerprint: string; mode: Mode;
@@ -223,6 +243,13 @@ async function complete(job: Job) {
 
 export const live = {
   models: () => json<ModelSettings>('/settings/models'),
+  providerConfig: () => json<ProviderConfig>('/settings/config'),
+  saveProviderConfig: ({revision, local_only, providers, assignments, owner_overrides}: ProviderConfig,
+    secret_updates: Partial<Record<ProviderId, string | null>>) =>
+    json<ProviderConfig>('/settings/config', post({
+      expected_revision: revision, local_only, providers, assignments, owner_overrides, secret_updates,
+    })),
+  testProvider: (provider: ProviderId) => json<ProviderCheck>(`/settings/providers/${provider}/test`, post({})),
   ready: async () => {
     try { return await json<{ ready: boolean }>('/ready'); }
     catch (error) { if (error instanceof ApiError && error.code === 'HTTP_503') return { ready: false }; throw error; }

@@ -27,6 +27,7 @@ from .contracts import (
 )
 from .preparation import Preparation, PreparationJob, PreparationRequest
 from .manager import APIError, MAX_UPLOAD, Manager
+from .settings import Provider, ProviderCheck, SettingsError, SettingsUpdate, SettingsView
 from .storage import ROLES, private_read
 
 PAGE = 100
@@ -154,6 +155,7 @@ def create_app(state, *, port=8000, origins=("http://127.0.0.1:5173","http://loc
     app.add_middleware(LocalBoundary,hosts=(f"127.0.0.1:{port}",f"localhost:{port}"),origins=origins,tokens=tokens)
 
     @app.exception_handler(APIError)
+    @app.exception_handler(SettingsError)
     def api_error(req,err):
         return JSONResponse({"code":err.code},status_code=err.status)
 
@@ -370,6 +372,21 @@ def create_app(state, *, port=8000, origins=("http://127.0.0.1:5173","http://loc
     @protected.get("/settings/models",response_model=ModelSettings)
     def settings(req:Request):
         return manager(req).get_models()
+
+    @protected.get("/settings/config",response_model=SettingsView)
+    def get_provider_config(req: Request):
+        actor(req,*writers)
+        return manager(req).provider_settings()
+
+    @protected.post("/settings/config",response_model=SettingsView)
+    def save_provider_config(req: Request, body: SettingsUpdate):
+        actor(req,"decision_maker")
+        return manager(req).update_provider_settings(body)
+
+    @protected.post("/settings/providers/{provider}/test",response_model=ProviderCheck)
+    def test_provider(req: Request, provider: Provider):
+        actor(req,"decision_maker")
+        return manager(req).check_provider(provider)
 
     def preparation_service(req):
         actor(req,*writers)
