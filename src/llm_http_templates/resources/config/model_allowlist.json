@@ -1,0 +1,20 @@
+{
+  "cloudflare": [
+    "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "@cf/zai-org/glm-4.7-flash"
+  ],
+  "openrouter": [
+    "nvidia/nemotron-3.5-lightning:free",
+    "google/gemma-4-31b-it:free"
+  ],
+  "groq": [
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b"
+  ],
+  "gemini": [
+    "gemini-3.8-flash"
+  ],
+  "ollama": [
+    "qwen3.5:9b"
+  ]
+}

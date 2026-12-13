@@ -1,0 +1,63 @@
+{
+  "$defs": {
+    "Period": {
+      "additionalProperties": false,
+      "properties": {
+        "period": {
+          "minimum": 0,
+          "title": "Period",
+          "type": "integer"
+        },
+        "start_minute": {
+          "maximum": 1439,
+          "minimum": 0,
+          "title": "Start Minute",
+          "type": "integer"
+        },
+        "end_minute": {
+          "maximum": 1440,
+          "minimum": 1,
+          "title": "End Minute",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "period",
+        "start_minute",
+        "end_minute"
+      ],
+      "title": "Period",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "days": {
+      "items": {
+        "maximum": 6,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "minItems": 1,
+      "title": "Days",
+      "type": "array",
+      "uniqueItems": true
+    },
+    "periods": {
+      "items": {
+        "$ref": "#/$defs/Period"
+      },
+      "minItems": 1,
+      "title": "Periods",
+      "type": "array"
+    }
+  },
+  "required": [
+    "days",
+    "periods"
+  ],
+  "title": "Calendar",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:campusflowai:1.0:calendar.json"
+}

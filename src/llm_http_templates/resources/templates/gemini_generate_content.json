@@ -1,0 +1,44 @@
+{
+  "schema_version": "1",
+  "provider": "gemini",
+  "method": "POST",
+  "url": "https://generativelanguage.googleapis.com/v1beta/models/##$MODEL##:generateContent",
+  "headers": {
+    "Content-Type": "application/json",
+    "x-goog-api-key": "##$API_KEY##"
+  },
+  "body": {
+    "contents": "##$CONTENTS_JSON##",
+    "systemInstruction": "##$SYSTEM_JSON##",
+    "generationConfig": "##$GENERATION_CONFIG_JSON##"
+  },
+  "required": [
+    "MODEL",
+    "API_KEY",
+    "CONTENTS_JSON"
+  ],
+  "optional_placeholders": [
+    "SYSTEM_JSON",
+    "GENERATION_CONFIG_JSON"
+  ],
+  "optional_body_fields": {},
+  "defaults": {
+    "MODEL": "gemini-3.8-flash",
+    "CONTENTS_JSON": [
+      {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Hello"
+          }
+        ]
+      }
+    ]
+  },
+  "timeout_s": 60.0,
+  "expected_response": "application/json",
+  "response_extraction": {
+    "final_text": "candidates.0.content.parts"
+  },
+  "documentation": "https://ai.google.dev/api/generate-content"
+}

@@ -1,0 +1,1 @@
+[{"section_id":"section:H","course_id":"course:H","group_ids":["cohort:Host"],"allowed_room_ids":["r1","r2","r3"]},{"section_id":"section:G","course_id":"course:G","group_ids":["cohort:Host","cohort:Guest"],"allowed_room_ids":["r1"]},{"section_id":"section:Aux","course_id":"course:Aux","group_ids":["cohort:Guest"],"allowed_room_ids":["r2"]}]

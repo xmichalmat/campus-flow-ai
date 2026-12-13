@@ -1,0 +1,53 @@
+{
+  "schema_version": "1",
+  "provider": "ollama",
+  "method": "POST",
+  "url": "##$BASE_URL##/api/chat",
+  "headers": {
+    "Content-Type": "application/json"
+  },
+  "body": {
+    "model": "##$MODEL##",
+    "messages": "##$MESSAGES_JSON##",
+    "stream": false,
+    "options": {
+      "temperature": "##$TEMPERATURE_JSON##",
+      "num_predict": "##$MAX_TOKENS_JSON##",
+      "num_ctx": "##$CONTEXT_SIZE_JSON##"
+    },
+    "think": "##$THINKING_JSON##",
+    "format": "##$FORMAT_JSON##"
+  },
+  "required": [
+    "MODEL",
+    "MESSAGES_JSON",
+    "BASE_URL",
+    "TEMPERATURE_JSON",
+    "MAX_TOKENS_JSON",
+    "CONTEXT_SIZE_JSON"
+  ],
+  "optional_placeholders": [
+    "THINKING_JSON",
+    "FORMAT_JSON"
+  ],
+  "optional_body_fields": {},
+  "defaults": {
+    "MODEL": "qwen3.5:9b",
+    "MESSAGES_JSON": [
+      {
+        "role": "user",
+        "content": "Hello"
+      }
+    ],
+    "BASE_URL": "http://localhost:11434",
+    "TEMPERATURE_JSON": 0.01,
+    "MAX_TOKENS_JSON": 1024,
+    "CONTEXT_SIZE_JSON": 8192
+  },
+  "timeout_s": 60.0,
+  "expected_response": "application/json",
+  "response_extraction": {
+    "final_text": "message.content"
+  },
+  "documentation": "https://docs.ollama.com/api/chat"
+}

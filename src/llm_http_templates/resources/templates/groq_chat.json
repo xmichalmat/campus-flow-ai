@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "provider": "groq",
+  "method": "POST",
+  "url": "https://api.groq.com/openai/v1/chat/completions",
+  "headers": {
+    "Content-Type": "application/json",
+    "Authorization": "Bearer ##$API_KEY##"
+  },
+  "body": {
+    "model": "##$MODEL##",
+    "messages": "##$MESSAGES_JSON##",
+    "response_format": "##$RESPONSE_FORMAT_JSON##"
+  },
+  "required": [
+    "MODEL",
+    "MESSAGES_JSON",
+    "API_KEY"
+  ],
+  "optional_placeholders": [
+    "MAX_TOKENS_JSON",
+    "TEMPERATURE_JSON",
+    "REASONING_EFFORT",
+    "RESPONSE_FORMAT_JSON"
+  ],
+  "optional_body_fields": {
+    "max_tokens": "MAX_TOKENS_JSON",
+    "temperature": "TEMPERATURE_JSON",
+    "reasoning_effort": "REASONING_EFFORT"
+  },
+  "defaults": {
+    "MODEL": "openai/gpt-oss-120b",
+    "MESSAGES_JSON": [
+      {
+        "role": "user",
+        "content": "Hello"
+      }
+    ]
+  },
+  "timeout_s": 60.0,
+  "expected_response": "application/json",
+  "response_extraction": {
+    "final_text": "choices.0.message.content"
+  },
+  "documentation": "https://console.groq.com/docs/structured-outputs"
+}

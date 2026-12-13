@@ -1,0 +1,88 @@
+{
+  "$defs": {
+    "FileDigest": {
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "title": "File",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "sha256"
+      ],
+      "title": "FileDigest",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "format_version": {
+      "const": "campusflowai/1.0",
+      "title": "Format Version",
+      "type": "string"
+    },
+    "dataset_id": {
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+      "title": "Dataset Id",
+      "type": "string"
+    },
+    "revision": {
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "name": {
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+      "title": "Name",
+      "type": "string"
+    },
+    "academic_period": {
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+      "title": "Academic Period",
+      "type": "string"
+    },
+    "data_kind": {
+      "enum": [
+        "real",
+        "hybrid",
+        "synthetic"
+      ],
+      "title": "Data Kind",
+      "type": "string"
+    },
+    "files": {
+      "items": {
+        "$ref": "#/$defs/FileDigest"
+      },
+      "maxItems": 12,
+      "minItems": 10,
+      "title": "Files",
+      "type": "array"
+    }
+  },
+  "required": [
+    "format_version",
+    "dataset_id",
+    "revision",
+    "name",
+    "academic_period",
+    "data_kind",
+    "files"
+  ],
+  "title": "Manifest",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:campusflowai:1.0:catalog_manifest.json"
+}

@@ -1,0 +1,601 @@
+"""One scheduling worker, immutable dataset registry, and signed read projections."""
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+import tempfile
+from threading import RLock
+from time import monotonic
+from uuid import uuid4
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+import httpx
+
+from campusflow.phase6_4.checker import validate_schedule
+from campusflow.phase6_4.domain import ADAPTERS, Assignment
+from campusflow.phase6_4.importer import load, validate
+from campusflow.phase6_4.service import Checkpoints, Principal, export
+from campusflow.phase6_4.solver import Result
+from campusflow.phase6_5.policy import PURPOSE, HostPolicy
+from campusflow.phase6_6.transport import LOCAL_ALLOWLIST, CampaignLedger, ModelSpec, Phase66Router
+from campusflow.phase6_8.engine import POLICY, Config
+from campusflow.phase6_8.service import HybridBackend, NOTICE
+
+from .storage import Journal, fsync_directory, private_directory, private_read
+
+ROOT = Path(__file__).resolve().parents[3]
+MAX_UPLOAD = 16 * 1024 * 1024
+TERMINAL = {"DONE", "CANCELLED", "VALIDATED_EXISTING", "EXISTING_SCHEDULE_REQUIRED"}
+LIFECYCLE = {"READY":"READY", "RUNNING":"RUNNING", "PAUSED_PENDING":"PAUSING", "CANCELLED_PENDING":"STOPPING",
+             "PAUSED":"PAUSED", "CANCELLED":"STOPPED", "HUMAN_HANDOFF":"WAITING_FOR_HUMAN", "DONE":"FINISHED",
+             "VALIDATED_EXISTING":"FINISHED", "EXISTING_SCHEDULE_REQUIRED":"FAILED",
+             "INTERRUPTED":"INTERRUPTED", "FAILED":"FAILED"}
+
+
+class APIError(Exception):
+    def __init__(self, status, code):
+        self.status, self.code = status, code
+
+
+def stable(value):
+    return sha256(json.dumps(value, sort_keys=True, separators=(",",":")).encode()).hexdigest()
+
+
+def validated_grants():
+    """Import only already-authorized Phase 6.5 fingerprints, anchored to their frozen source."""
+    receipt = json.loads(private_read(ROOT/".local/phase65/host-authorization.json"))
+    plan = json.loads((ROOT/"report-evidence-phase6.5/experiment-registration.json").read_bytes())
+    original = sha256((ROOT/"experimental/phase6.5/dataset.zip").read_bytes()).hexdigest()
+    if (receipt.get("purpose") != PURPOSE or receipt.get("local_only") is not True
+            or receipt.get("source_zip_sha256") != original or plan["source_zip_sha256"] != original):
+        raise PermissionError("Existing MENDELU receipt does not match frozen local input")
+    return set(receipt["fingerprints"]) & {plan["catalogs"][key]["fingerprint"] for key in ("C01","C02","C04")}
+
+
+class Inventory:
+    """The provider template and discovery both use loopback Ollama on port 11434."""
+    def __init__(self):
+        self.lock = RLock()
+        self.expiry = 0.0
+        self.cached = {}
+
+    def __call__(self):
+        with self.lock:
+            if monotonic() >= self.expiry:
+                try:
+                    with httpx.Client(timeout=1.5, trust_env=False, follow_redirects=False) as client:
+                        r = client.get("http://127.0.0.1:11434/api/tags")
+                        r.raise_for_status()
+                        self.cached = {m["name"]:m["digest"] for m in r.json()["models"] if isinstance(m.get("digest"),str)}
+                except (httpx.HTTPError, ValueError, KeyError, TypeError):
+                    self.cached = {}
+                self.expiry = monotonic()+2
+            return dict(self.cached)
+
+
+class Manager:
+    def __init__(self, state, *, model_assignments, private_grants=(), inventory=None, router=None, peer_preferences=None):
+        self.state = private_directory(state)
+        self.directory = private_directory(self.state/"datasets")
+        self.checkpoints = Checkpoints(self.state/"checkpoints", private_read(self.state/"checkpoint.key"))
+        self.journal = Journal(state)
+        self.lock = RLock()
+        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="campusflow-local")
+        self.busy = None
+        self.active_control = {}
+        self.closing = False
+        self.inventory = inventory or Inventory()
+        self.model_assignments = dict(model_assignments)
+        provider,transport=("ollama","AUTONOMOUS_HTTP") if router is None else ("mock","MOCK")
+        self.model_specs = {r:ModelSpec(provider,m,0.01,transport_mode=transport,max_output_tokens=96,context_size=2048)
+                            for r,m in self.model_assignments.items()}
+        self.grants = frozenset(private_grants)
+        # The injectable router is a code-only seam for documented scripted tests.
+        self.router = router or Phase66Router(CampaignLedger(max_local_calls=2000,max_external_calls=0,
+            max_tokens_per_provider=2_000_000,log_path=self.state/"provider-ledger.jsonl"),
+            installed_ollama=set(),warm_local=True,experiment_label="http-backend")
+        self.problems={}
+        peer_slots={fp:{event:tuple(slot) for event,slot in entries.items()}
+                    for fp,entries in (peer_preferences or {}).items()}
+        self.facade = HybridBackend(self.checkpoints,local_policies={},models=self.model_specs,router=self.router,
+                                    peer_preferences=peer_slots)
+        self.invalid_datasets = 0
+        try:
+            self.reload()
+            self.recover()
+        except BaseException:
+            self.pool.shutdown()
+            self.journal.close()
+            raise
+
+    def close(self):
+        with self.lock:
+            self.closing = True
+            with self.facade.lock:
+                for run in self.facade.active:
+                    self.facade.controls[run] = "PAUSED"
+        self.pool.shutdown(wait=True, cancel_futures=False)
+        self.journal.close()
+
+    def reload(self):
+        for path in sorted(self.directory.iterdir()):
+            if path.name.startswith(".stage-"):
+                continue
+            if len(path.name) != 64 or not path.is_dir() or path.is_symlink():
+                self.invalid_datasets += 1
+                continue
+            try:
+                private_directory(path)
+                snapshot = validate(path,seconds=15,diagnose=False).snapshot
+                if snapshot is None or snapshot.fingerprint != path.name:
+                    raise ValueError("stored snapshot identity mismatch")
+                self.register(snapshot)
+            except (OSError,ValueError):
+                self.invalid_datasets += 1
+
+    def register(self,snapshot):
+        p=load(snapshot,seconds=15)
+        peer=self.facade.peer_preferences.get(snapshot.fingerprint,{})
+        if any(e not in p.facts or (e in p.locks) or tuple(slot) not in p.slots for e,slot in peer.items()):
+            raise ValueError("Invalid host-approved peer preference")
+        with self.facade.lock:
+            self.facade.datasets[snapshot.fingerprint] = snapshot
+            self.problems[snapshot.fingerprint] = p
+            if snapshot.manifest.data_kind == "synthetic" or snapshot.fingerprint in self.grants:
+                self.facade.local_policies[snapshot.fingerprint] = HostPolicy(snapshot.fingerprint,PURPOSE,snapshot.manifest.data_kind)
+
+    def import_file(self,path):
+        report = validate(path,seconds=15)
+        import_id = uuid4().hex
+        snapshot = report.snapshot
+        with self.lock:
+            if snapshot:
+                target = self.directory/snapshot.fingerprint
+                if target.exists() or target.is_symlink():
+                    if target.is_symlink():
+                        raise APIError(409,"DATASET_STORE_CONFLICT")
+                    stored = validate(target,seconds=15,diagnose=False).snapshot
+                    if not stored or dict(stored.files) != dict(snapshot.files):
+                        raise APIError(409,"DATASET_STORE_CONFLICT")
+                else:
+                    # Stage in the same directory; no user-controlled paths enter this write.
+                    with tempfile.TemporaryDirectory(prefix=".stage-",dir=self.directory) as work:
+                        stage = private_directory(Path(work)/"snapshot")
+                        for filename, raw in snapshot.files.items():
+                            with (stage/filename).open("xb") as f:
+                                f.write(raw)
+                                f.flush()
+                                os.fsync(f.fileno())
+                        fsync_directory(stage)
+                        stage.rename(target)
+                        fsync_directory(self.directory)
+                self.register(snapshot)
+            data = report.as_dict()
+            for issue in data["issues"]:
+                # Preserve constraint reasons without disclosing supplied participant IDs.
+                issue["entity_id"] = None
+                if issue.get("file") not in ADAPTERS:
+                    issue["file"] = None
+            data.update(import_id=import_id,local_simulation_allowed=bool(
+                snapshot and snapshot.fingerprint in self.facade.local_policies))
+            self.journal.put_import(import_id,data)
+        return data
+
+    def problem(self,fingerprint):
+        try:
+            return self.problems[fingerprint]
+        except KeyError:
+            raise APIError(404,"DATASET_NOT_FOUND") from None
+
+    def read_run(self,run_id):
+        entry=self.journal.run(run_id)
+        if entry is None:
+            raise APIError(404,"RUN_NOT_FOUND")
+        try:
+            row=self.facade._read(run_id)
+        except (ValueError,OSError,KeyError):
+            raise APIError(409,"CHECKPOINT_UNVERIFIED") from None
+        if entry["captured"]["dataset"] != row["dataset"]:
+            raise APIError(409,"CHECKPOINT_IDENTITY_MISMATCH")
+        return row,entry
+
+    def recover(self):
+        for run_id in self.journal.run_ids(limit=None):
+            try:
+                row,_=self.read_run(run_id)
+                if row["status"] in {"READY","RUNNING"}:
+                    self.journal.set_run_recovery(run_id,"INTERRUPTED")
+            except APIError:
+                continue
+        for job in self.journal.unfinished():
+            body=json.loads(job["body"])
+            rid=body.get("run_id")
+            if body.get("kind") == "APPROVE" and body.get("child_run_id"):
+                cid=body["child_run_id"]
+                try:
+                    child=self.facade._read(cid)
+                    entry=self.journal.run(rid)
+                    if (entry and child["parent_run_id"]==rid and child["valid"]
+                            and child["dataset"]==entry["captured"]["dataset"]):
+                        self.journal.settle(job["id"],"COMPLETED",body|{"outcome":"RECOVERED_CHILD"},
+                                            child=(cid,entry["captured"]))
+                        continue
+                except (ValueError,OSError,KeyError):
+                    pass
+            if rid and self.journal.run(rid):
+                try:
+                    row,_=self.read_run(rid)
+                    request=body.get("kind")
+                    applied={"PAUSE":"PAUSED","CANCEL":"CANCELLED","DEFER":"PAUSED","ABORT":"CANCELLED"}
+                    expected=applied.get(request)
+                    if expected and row["status"]==expected:
+                        self.journal.settle(job["id"],"COMPLETED",body|{"outcome":expected})
+                        continue
+                    if row["status"] in TERMINAL and request in {"START","RESUME","CASE_RESUME"}:
+                        self.journal.settle(job["id"],"COMPLETED",body|{"outcome":row["status"]})
+                        continue
+                    if row["status"] in {"READY","RUNNING"}:
+                        self.journal.set_run_recovery(rid,"INTERRUPTED")
+                except APIError:
+                    pass
+            self.journal.settle(job["id"],"NOT_APPLIED" if body.get("kind") in {"PAUSE","CANCEL"} else "INTERRUPTED",
+                                body|{"outcome":"RESTART_BEFORE_CONFIRMED_EFFECT"})
+
+    @staticmethod
+    def receipt(row):
+        data=json.loads(row["body"])
+        return {"job_id":row["id"],"request_id":row["request_id"],"state":row["state"],
+                **{k:data.get(k) for k in ("run_id","outcome","child_run_id","result","accepted_config")}}
+
+    def job(self,principal,job_id):
+        row=self.journal.job(job_id)
+        if row is None or row["actor"]!=principal.actor:
+            raise APIError(404,"JOB_NOT_FOUND")
+        return self.receipt(row)
+
+    def duplicate(self, principal, route, req):
+        sig=stable(req.model_dump())
+        row=self.journal.prior(principal.actor,route,req.request_id)
+        if row and row["sig"]!=sig:
+            raise APIError(409,"IDEMPOTENCY_CONFLICT")
+        return self.receipt(row) if row else None
+
+    def admit(self,principal,route,req,body):
+        identifier=uuid4().hex
+        self.journal.create_job(identifier,principal.actor,route,req.request_id,stable(req.model_dump()),body)
+        return identifier
+
+    def ensure_idle(self):
+        if self.closing or self.busy is not None:
+            raise APIError(409,"WORKER_BUSY")
+
+    def get_models(self):
+        visible=self.inventory()
+        return {"provider":"ollama","available":sorted(visible.keys() & LOCAL_ALLOWLIST),"assignments":self.model_assignments,
+                "requested_temperature":0.01,"local_only":True,"ready":set(self.model_assignments.values())<=visible.keys()}
+
+    def refresh_models(self):
+        visible=self.inventory()
+        required=set(self.model_assignments.values())
+        if not required<=visible.keys():
+            raise APIError(503,"LOCAL_MODEL_UNAVAILABLE")
+        return {name:visible[name] for name in sorted(required)}
+
+    def captured(self,row, *, verify_models=True):
+        if row["captured"]["mode"]=="validate_existing":
+            return
+        if self.model_assignments!=row["captured"]["models"]:
+            raise APIError(409,"MODEL_CONFIGURATION_CHANGED")
+        if verify_models and self.refresh_models()!=row["captured"]["model_digests"]:
+            raise APIError(409,"MODEL_IDENTITY_CHANGED")
+
+    def _submit(self,identifier,body,callback):
+        self.busy=identifier
+        def work():
+            rid=body["run_id"]
+            try:
+                self.journal.settle(identifier,"RUNNING",body)
+                if body["kind"] not in {"DEFER","ABORT"} and body.get("requires_model",True):
+                    visible=self.refresh_models()
+                    if isinstance(self.router,Phase66Router):
+                        self.router.installed_ollama=set(visible)
+                answer=callback()
+                child=None
+                if body["kind"]=="APPROVE":
+                    child=(answer["run_id"],self.journal.run(rid)["captured"])
+                    answer={"run_id":answer["run_id"],"valid":answer["valid"],"parent_run_id":rid}
+                if body["kind"]=="PREVIEW":
+                    body_out=body|{"result":answer,"outcome":answer["status"]}
+                elif answer.get("status"):
+                    body_out=body|{"outcome":answer["status"]}
+                else:
+                    body_out=body|{"result":answer,"outcome":"APPLIED" if child else "PREVIEW"}
+                self.journal.settle(identifier,"COMPLETED",body_out,child=child)
+            except Exception as exc:
+                code=exc.code if isinstance(exc,APIError) else (
+                    "COMMAND_FORBIDDEN" if isinstance(exc,PermissionError) else
+                    "COMMAND_STALE_OR_INVALID" if isinstance(exc,ValueError) else "ENGINE_FAILURE")
+                self.journal.settle(identifier,"FAILED",body|{"outcome":code})
+                if body["kind"] in {"START","RESUME","CASE_RESUME"}:
+                    self.journal.set_run_recovery(rid,"FAILED")
+            finally:
+                with self.lock:
+                    ctl=self.active_control.pop(rid,None)
+                    if ctl:
+                        try:
+                            actual=self.facade._read(rid)["status"]
+                        except (OSError,ValueError):
+                            actual="FAILED"
+                        control_id, control_body=ctl
+                        applied=actual=={"PAUSE":"PAUSED","CANCEL":"CANCELLED"}[control_body["kind"]]
+                        self.journal.settle(control_id,"COMPLETED" if applied else "NOT_APPLIED",control_body|{"outcome":actual})
+                    self.busy=None
+        self.pool.submit(work)
+
+    def preflight(self,fingerprint,mode,local_simulation):
+        p=self.problem(fingerprint)
+        if mode=="validate_existing":
+            return [] if p.existing is not None else [(422,"EXISTING_SCHEDULE_REQUIRED")]
+        if not local_simulation or fingerprint not in self.facade.local_policies:
+            return [(403,"LOCAL_SIMULATION_GRANT_REQUIRED")]
+        if (mode=="fresh" and p.locks) or (mode=="replan" and p.existing is None):
+            return [(422,"DATASET_MODE_INCOMPATIBLE")]
+        if not self.get_models()["ready"]:
+            return [(503,"LOCAL_MODEL_UNAVAILABLE")]
+        return []
+
+    def start(self,principal,req):
+        route="runs:create"
+        with self.lock:
+            prior=self.duplicate(principal,route,req)
+            if prior:
+                return prior
+            self.ensure_idle()
+            problems=self.preflight(req.dataset_fingerprint,req.mode,req.local_simulation)
+            if problems:
+                raise APIError(*problems[0])
+            requires=req.mode!="validate_existing"
+            digest_map=self.refresh_models() if requires else {}
+            capture={"dataset":req.dataset_fingerprint,"mode":req.mode,"models":self.model_assignments,
+                     "model_digests":digest_map,"local_simulation":requires,"options":req.options.model_dump()}
+            body={"kind":"START","requires_model":requires,"accepted_config":req.options.model_dump()}
+            identifier=self.admit(principal,route,req,body)
+            try:
+                rid=self.facade.prepare(principal,req.dataset_fingerprint,req.mode,
+                                       config=Config(**req.options.model_dump()))
+            except Exception:
+                self.journal.settle(identifier,"FAILED",body|{"outcome":"PREPARE_FAILED"})
+                raise
+            self.journal.insert_run(rid,capture)
+            body["run_id"]=rid
+            self.journal.settle(identifier,"ACCEPTED",body)
+            self._submit(identifier,body,lambda:self.facade.execute(principal,rid))
+            return self.job(principal,identifier)
+
+    @staticmethod
+    def current_rows(row,p):
+        runtime=row["runtime"] or {}
+        feasibility=runtime.get("history",[])
+        quality=runtime.get("quality",{}).get("history",[])
+        if row["status"]!="RUNNING" and row["result"] is not None:
+            values=row["result"]
+        elif quality:
+            values=quality[-1]["assignments"]
+        elif feasibility:
+            values=feasibility[-1]["assignments"]
+        else:
+            values=[a.model_dump() for a in p.locks.values()] if row["mode"]!="validate_existing" else []
+        return values,len(feasibility),len(quality)
+
+    def project(self,rid,row,entry,p):
+        s=row["runtime"] or {}
+        rows,frev,qrev=self.current_rows(row,p)
+        status=entry["recovery"] or row["status"]
+        if rid in self.facade.active and rid in self.facade.controls:
+            status=self.facade.controls[rid]+"_PENDING"
+        checked=validate_schedule(p,tuple(Assignment.model_validate(a) for a in rows))
+        participation=row.get("participation")
+        if participation is not None:
+            aliases={a:f"O{i}" for i,a in enumerate(sorted(p.by_owner),1)}
+            coverage=participation.get("eligible_owner_coverage",{})
+            participation={k:v for k,v in participation.items() if k not in {"eligible_owner_coverage","causal_replays"}} | {
+                "eligible_owner_coverage":{aliases[a]:{"consumed":data["consumed"]} for a,data in coverage.items()}}
+        return {"run_id":rid,"parent_run_id":row["parent_run_id"],"dataset_fingerprint":row["dataset"],
+            "policy":POLICY,"mode":row["mode"],"raw_status":status,"lifecycle":LIFECYCLE.get(status,"FAILED"),
+            "termination":row.get("termination"),"seq":len(s.get("events",[])),"revision":frev+qrev,
+            "feasibility_revision":frev,"quality_revision":qrev,"assigned":len(rows),"total":len(p.facts),
+            "complete":checked.complete,"valid":checked.valid,"partial":not checked.complete,
+            "operations":s.get("operations",0)+s.get("quality",{}).get("operations",0),
+            "inference_reservations":s.get("calls",0),"local_simulation":entry["captured"]["local_simulation"],
+            "notice":NOTICE if entry["captured"]["local_simulation"] else None,"participation":participation,
+            "configured_options":entry["captured"]["options"],"preference_result":row.get("preference_result"),
+            "open_cases":[{"case_id":v["lineage"],"remaining":len(v["unassigned"]),
+                           "failed_attempts":v["failed_attempts"]} for v in row.get("cases",[])]}
+
+    def view(self,rid):
+        row,entry=self.read_run(rid)
+        return self.project(rid,row,entry,self.problem(row["dataset"]))
+
+    def revision(self,rid,req):
+        row,entry=self.read_run(rid)
+        view=self.project(rid,row,entry,self.problem(row["dataset"]))
+        if (view["seq"],view["revision"]) != (req.expected_seq,req.expected_revision):
+            raise APIError(409,"STALE_RUN_REVISION")
+        return row,entry,view
+
+    def command(self,principal,rid,req):
+        route=f"run:{rid}:command"
+        with self.lock:
+            prior=self.duplicate(principal,route,req)
+            if prior:
+                return prior
+            row,entry,view=self.revision(rid,req)
+            action=req.action
+            body={"run_id":rid,"kind":action}
+            if action in {"PAUSE","CANCEL"}:
+                if rid not in self.facade.active or rid in self.active_control:
+                    raise APIError(409,"RUN_NOT_ACTIVE_OR_COMMAND_PENDING")
+                identifier=self.admit(principal,route,req,body)
+                try:
+                    fn=self.facade.pause if action=="PAUSE" else self.facade.cancel
+                    fn(principal,rid,expected_seq=req.expected_seq)
+                except ValueError:
+                    self.journal.settle(identifier,"NOT_APPLIED",body|{"outcome":"STALE_RUN_REVISION"})
+                    return self.job(principal,identifier)
+                self.active_control[rid]=identifier,body
+                self.journal.settle(identifier,"PENDING",body)
+            else:
+                self.ensure_idle()
+                if row["mode"]=="validate_existing" or view["raw_status"] not in {"PAUSED","INTERRUPTED"}:
+                    raise APIError(409,"RUN_NOT_RESUMABLE")
+                self.captured(entry)
+                identifier=self.admit(principal,route,req,body)
+                self.journal.set_run_recovery(rid,None)
+                self._submit(identifier,body,lambda:self.facade.resume(principal,rid,expected_seq=req.expected_seq))
+            return self.job(principal,identifier)
+
+    def case(self,rid,case_id):
+        row,entry=self.read_run(rid)
+        view=self.project(rid,row,entry,self.problem(row["dataset"]))
+        case=next((x for x in row.get("cases",[]) if x["lineage"]==case_id),None)
+        if not case:
+            raise APIError(404,"CASE_NOT_FOUND")
+        runtime=row["runtime"] or {}
+        events=[{"seq":e["seq"],"stage":e["stage"],"status":e.get("status"),"scope_size":e.get("scope_size")}
+                for e in runtime.get("events",[]) if e.get("lineage")==case_id]
+        termination=next((x.get("status") for x in reversed(events) if x["stage"]=="CASE_PENDING"),None)
+        return {"reason":termination,"history":events[-30:],
+                "remaining_operations":max(0,row["config"]["operations"]-runtime.get("operations",0)),
+                "case_id":case_id,"run_id":rid,"seq":view["seq"],"revision":view["revision"],
+                "unassigned_event_ids":case["unassigned"],"failed_attempts":case["failed_attempts"],
+                "remaining_attempts":case["remaining_attempts"],"legal_actions":["DEFER","ABORT","RESUME"],
+                "advisory_only":True}
+
+    def action(self,principal,rid,req,kind,case_id=None):
+        route=f"run:{rid}:{kind}:{case_id or ''}"
+        with self.lock:
+            prior=self.duplicate(principal,route,req)
+            if prior:
+                return prior
+            self.ensure_idle()
+            row,entry,view=self.revision(rid,req)
+            body={"run_id":rid,"kind":kind}
+            if kind=="CASE":
+                self.case(rid,case_id)
+                if view["raw_status"]!="HUMAN_HANDOFF":
+                    raise APIError(409,"CASE_NOT_PENDING")
+                body["kind"]="CASE_RESUME" if req.action=="RESUME" else req.action
+                body["case_id"]=case_id
+                if req.action=="RESUME":
+                    self.captured(entry)
+                callback=lambda:self.facade.decision(principal,rid,case_id=case_id,action=req.action,
+                                                      expected_seq=req.expected_seq)
+            else:
+                if view["raw_status"]!="DONE" or not view["valid"]:
+                    raise APIError(409,"VALIDATED_FINAL_REQUIRED")
+                if kind=="PREVIEW":
+                    self.captured(entry)
+                    callback=lambda:self.facade.preference_preview(principal,rid,req.text)
+                else:
+                    if req.proposal_id not in row["previews"] or req.proposal_id in row["approvals"]:
+                        raise APIError(409,"STALE_OR_USED_PROPOSAL")
+                    body["child_run_id"]=sha256((rid+req.proposal_id).encode()).hexdigest()[:32]
+                    body["requires_model"]=False
+                    callback=lambda:self.facade.preference_approve(principal,rid,req.proposal_id,expected_seq=req.expected_seq)
+            identifier=self.admit(principal,route,req,body)
+            self._submit(identifier,body,callback)
+            return self.job(principal,identifier)
+
+    def events(self,rid,after,limit):
+        row,_=self.read_run(rid)
+        p=self.problem(row["dataset"])
+        aliases={owner:f"O{i}" for i,owner in enumerate(sorted(p.by_owner),1)}
+        rows=(row["runtime"] or {}).get("events",[])
+        if after>len(rows):
+            raise APIError(409,"CURSOR_AHEAD")
+        # Only structured fields are transported. No reasoning, prompts or raw actor identities.
+        allow={"status","request_id","choice","provider","model","wall_s","input_tokens","output_tokens","lineage","scope_size",
+               "remaining","failures","native","consumed","operator","assigned","total","offer","before_count"}
+        peer_allow={"choice","source","status","request_id","actual_model","native","offer","restriction","wall_s"}
+        events=[]
+        for e in rows[after:after+limit]:
+            data={k:e[k] for k in allow if k in e}
+            if e["stage"]=="SEMANTIC_COALITION":
+                data["negotiation"]=[{k:op[k] for k in peer_allow if k in op} for op in e.get("negotiation",[])]
+            events.append({"run_id":rid,"seq":e["seq"],"stage":e["stage"],"source":e["source"],
+                "revision":e["revision"]+e.get("quality_revision",0),"quality_revision":e.get("quality_revision"),
+                "actor":aliases.get(e.get("actor")),"data":data})
+        return {"events":events,"next_cursor":after+len(events),"last_seq":len(rows)}
+
+    def schedule(self,rid):
+        row,entry=self.read_run(rid)
+        p=self.problem(row["dataset"])
+        view=self.project(rid,row,entry,p)
+        values,_,_=self.current_rows(row,p)
+        return {k:view[k] for k in ("run_id","seq","revision","complete","valid","partial")} | {
+            "assignments":values,"publishes_result":view["valid"] and row["status"]=="DONE"}
+
+    def payload(self,rid):
+        row,entry=self.read_run(rid)
+        p=self.problem(row["dataset"])
+        view=self.project(rid,row,entry,p)
+        if row["result"] is None or row["status"]=="RUNNING":
+            raise APIError(409,"RESULT_NOT_AVAILABLE")
+        schedule=tuple(Assignment.model_validate(a) for a in row["result"])
+        check=validate_schedule(p,schedule)
+        result=Result(row.get("termination") or row["status"],schedule,check=check)
+        files=export(p,result,row["mode"],rid)
+        data={"run":view,"validation":json.loads(files["validation-report.json"]),
+              "quality":json.loads(files["quality-report.json"]) if "quality-report.json" in files else None,
+              "export_available":True,"files":[{"name":k,"sha256":sha256(v).hexdigest(),"bytes":len(v)}
+                                              for k,v in sorted(files.items())]}
+        return data,files
+
+    @staticmethod
+    def bundled(files):
+        buf=BytesIO()
+        with ZipFile(buf,"w",compression=ZIP_DEFLATED) as z:
+            for name,data in sorted(files.items()):
+                z.writestr(ZipInfo(name),data,compress_type=ZIP_DEFLATED)
+        return buf.getvalue()
+
+    def dataset(self,p,*,detail=False):
+        sid=p.snapshot.fingerprint
+        manifest=p.snapshot.manifest
+        summary={"snapshot_id":sid,"dataset_id":manifest.dataset_id,"name":manifest.name,"data_kind":manifest.data_kind,
+                 "dataset_revision":manifest.revision,"counts":{k:len(v) for k,v in p.entities.items()},
+                 "local_simulation_allowed":sid in self.facade.local_policies}
+        if not detail:
+            return summary
+        entities=p.entities
+        teachers={teacher:f"T{i}" for i,teacher in enumerate(sorted(entities["teachers"]),1)}
+        owners={owner:f"O{i}" for i,owner in enumerate(sorted(entities["agents"]),1)}
+        cohorts=Counter(s.group_id for s in entities["students"].values())
+        enrolled=Counter(section for s in entities["students"].values() for section in s.enrolled_section_ids)
+        component_memberships={course:[] for course in entities["courses"]}
+        for a in entities["agents"].values():
+            for m in a.memberships:
+                component_memberships[m.course_id].append({"group_id":a.group_id,"priority":m.priority})
+        existing=None if p.existing is None else {
+            "assignments":[a.model_dump() | {"locked":a.event_id in p.locks} for a in p.existing],
+            "unassigned_event_ids":sorted(set(p.facts)-{a.event_id for a in p.existing})}
+        return summary | {"days":list(p.days),"periods":[x.model_dump() for x in p.chronology],
+            "format_version":manifest.format_version,"academic_period":manifest.academic_period,"existing_schedule":existing,
+            "timetable_entities":{"events":{e:{"course_id":f.course.course_id,"course":f.course.name,
+                "section_id":f.section.section_id,"group_ids":list(f.section.group_ids),"teacher_ids":[teachers[f.course.teacher_id]]}
+                for e,f in p.facts.items()},
+                "rooms":{rid:{"building_id":room.building_id,"room_type":room.room_type,"capacity":room.capacity}
+                         for rid,room in entities["rooms"].items()},
+                "groups":{gid:{"name":group.name,"student_count":cohorts[gid]} for gid,group in entities["groups"].items()},
+                "buildings":{bid:{"name":bid} for bid in entities["buildings"]},
+                "teachers":{alias:{"name":alias} for alias in teachers.values()},
+                "agents":{owners[a]:{"group_id":v.group_id,"topic":v.theme,"role":"planner"} for a,v in entities["agents"].items()},
+                "sections":{s:{"course_id":v.course_id,"allowed_room_ids":list(v.allowed_room_ids),"enrolled":enrolled[s]}
+                            for s,v in entities["sections"].items()},
+                "courses":{c:{"name":v.name,"parent_course_id":v.parent_course_id,"activity":v.activity_type,
+                    "teacher_ids":[teachers[v.teacher_id]],"owner_agent_id":owners[v.owner_agent_id],"memberships":component_memberships[c]}
+                    for c,v in entities["courses"].items()}},
+            "has_existing":p.existing is not None,"immutable_locks":len(p.locks)}

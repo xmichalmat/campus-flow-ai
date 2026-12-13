@@ -1,0 +1,52 @@
+{
+  "$defs": {
+    "Building": {
+      "additionalProperties": false,
+      "properties": {
+        "building_id": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+          "title": "Building Id",
+          "type": "string"
+        },
+        "dominant_type": {
+          "enum": [
+            "BASIC",
+            "COMPUTER",
+            "CHEMISTRY",
+            "ELECTRO"
+          ],
+          "title": "Dominant Type",
+          "type": "string"
+        },
+        "travel_minutes": {
+          "patternProperties": {
+            "^[A-Za-z0-9][A-Za-z0-9._:-]*$": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 128
+          },
+          "title": "Travel Minutes",
+          "type": "object"
+        }
+      },
+      "required": [
+        "building_id",
+        "dominant_type",
+        "travel_minutes"
+      ],
+      "title": "Building",
+      "type": "object"
+    }
+  },
+  "items": {
+    "$ref": "#/$defs/Building"
+  },
+  "minItems": 1,
+  "type": "array",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:campusflowai:1.0:buildings.json"
+}
