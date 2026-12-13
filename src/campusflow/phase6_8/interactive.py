@@ -71,7 +71,7 @@ class InteractiveRuntime(Runtime):
             return "BOUND"
         event=candidates[0]
         peer=self.p.facts[event].course.owner_agent_id
-        model=self.models.get(peer) or self.models.get("PEER") or self.models.get("default")
+        model=self.models.get("PEER") or self.models.get(peer) or self.models.get("default")
         actor=line["actor"]
         key=digest([self.board.revision,sorted(scope),event,self.peer_preferences[event]])
         if key in line["seen"]:

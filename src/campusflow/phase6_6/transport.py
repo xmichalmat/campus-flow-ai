@@ -195,6 +195,7 @@ class Phase66Router:
         host_mediated_dir: Path | None = None,
         host_mediated_responder=None,
         experiment_label: str = "phase66",
+        use_installed_local_models: bool = False,
     ):
         self.ledger = ledger
         self.installed_ollama = set(installed_ollama or ())
@@ -207,6 +208,7 @@ class Phase66Router:
         self.host_mediated_responder = host_mediated_responder
         self.experiment_label = experiment_label
         self._active_local_model: str | None = None
+        self.use_installed_local_models = use_installed_local_models
 
     def _log_response(self, resp: TransportResponse, *, actor: str, stage: str, data_kind: str, revision: int, prompt_bytes: int, trigger_reason: str | None):
         entry = {
@@ -347,7 +349,9 @@ class Phase66Router:
 
         # 7. Local Ollama transport
         if model_spec.provider == "ollama":
-            if model_spec.model_id not in LOCAL_ALLOWLIST or (self.http_transport is None and model_spec.model_id not in self.installed_ollama):
+            approved = self.installed_ollama if self.use_installed_local_models else LOCAL_ALLOWLIST
+            if (model_spec.model_id not in approved or model_spec.model_id.lower().endswith(":cloud")
+                    or self.http_transport is None and model_spec.model_id not in self.installed_ollama):
                 return fail("MODEL_UNAVAILABLE", f"Ollama model {model_spec.model_id} not allowlisted or not installed.")
             remaining = deadline - time.monotonic()
             if remaining <= 0 or not LOCAL_GATE.acquire(timeout=max(0.01, remaining)):
@@ -357,7 +361,7 @@ class Phase66Router:
                 if remaining <= 0:
                     return fail("TIMEOUT", "Deadline exceeded before Ollama call.")
                 renderer = Renderer()
-                renderer.models["ollama"] = sorted(LOCAL_ALLOWLIST)
+                renderer.models["ollama"] = sorted(approved)
                 if "keep_alive" not in renderer.registry["ollama"]["allowed_body_fields"]:
                     renderer.registry["ollama"]["allowed_body_fields"].append("keep_alive")
                 keep_alive = "5m" if self.warm_local and (self._active_local_model in (None, model_spec.model_id)) else 0

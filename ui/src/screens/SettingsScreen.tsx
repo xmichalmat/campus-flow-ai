@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { live, type ModelRole, type ProviderCheck, type ProviderConfig, type ProviderId, type ProviderProfile } from '../api/http';
 import { Notice, Panel } from '../components/ui';
-import { errorText } from '../store';
+import { errorText, useStore } from '../store';
 import { t } from '../i18n';
 
 const PROVIDERS: [ProviderId, string][] = [
@@ -24,6 +24,7 @@ const STATUS: Record<string, string> = {
 };
 
 export function SettingsScreen() {
+  const dataset = useStore().dataset;
   const [config, setConfig] = useState<ProviderConfig | null>(null);
   const [checks, setChecks] = useState<Partial<Record<ProviderId, ProviderCheck>>>({});
   const [removals, setRemovals] = useState<Partial<Record<ProviderId, boolean>>>({});
@@ -143,6 +144,30 @@ export function SettingsScreen() {
             </fieldset>;
           })}
         </Panel>
+        {dataset && <Panel title={`Vlastníci · ${dataset.name}`}>
+          <p>Volby platí pouze pro tento otisk datasetu. Bez vlastní volby se použije výchozí model vlastníka.</p>
+          {dataset.agents.map(agent => {
+            const owners = config.owner_overrides[dataset.snapshot_id] ?? {};
+            const selection = owners[agent.agent_id];
+            const update = (provider: ProviderId | '', model: string | null) => {
+              const next = { ...owners };
+              if (provider) next[agent.agent_id] = { provider, model };
+              else delete next[agent.agent_id];
+              setConfig({ ...config, owner_overrides: { ...config.owner_overrides, [dataset.snapshot_id]: next } });
+            };
+            return <fieldset key={agent.agent_id} className="toolbar">
+              <legend>{agent.agent_id} · {agent.topic}</legend>
+              <label className="field">Poskytovatel<select value={selection?.provider ?? ''} onChange={event =>
+                update(event.target.value as ProviderId | '', null)}>
+                <option value="">Zděděný výchozí model</option>
+                {PROVIDERS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select></label>
+              {selection && <label className="field">Model<input maxLength={160} value={selection.model ?? ''}
+                placeholder={config.providers[selection.provider].model} onChange={event =>
+                  update(selection.provider, event.target.value || null)} /></label>}
+            </fieldset>;
+          })}
+        </Panel>}
         <div className="actions">
           <button type="submit" className="btn primary" disabled={busy}>Uložit nastavení</button>
           <button type="button" className="btn" disabled={busy} onClick={() => void refresh()}>Načíst uložené nastavení</button>

@@ -83,3 +83,47 @@ def test_settings_provider_probe_is_honest_and_fail_closed(tmp_path):
         assert set(probe["missing"]) == {"account_id", "credential"}
         assert not probe["metadata_checked"]
         assert not probe["inference_verified"]
+
+
+def test_saved_assignments_bind_to_runtime_and_disabled_ollama_is_not_probed(tmp_path):
+
+    state = provision(tmp_path / "state")
+    inventory = {"qwen3.5:4b": "digest-4b", "qwen3.5:9b": "digest-9b"}
+    inventory_reads = []
+    def models():
+        inventory_reads.append(True)
+        return inventory
+
+    with TestClient(create_app(state, inventory=models), base_url=BASE) as c:
+        headers = auth(state)
+        p = Path("components/campusflow-data-prep/data/demo/output/campusflow_dataset_v1.zip")
+        upload = c.post("/api/v1/datasets/import", files={"file": (p.name, p.read_bytes())}, headers=headers)
+        fingerprint = upload.json()["fingerprint"]
+        view = c.get(P + "/config", headers=headers).json()
+        view["assignments"]["QUALITY_STRATEGY"]["model"] = "qwen3.5:9b"
+        view["owner_overrides"][fingerprint] = {"O1": {"provider": "ollama", "model": "qwen3.5:9b"}}
+        assert c.post(P + "/config", headers=headers, json=editable(view)).status_code == 200
+        m = c.app.state.manager
+        binding = m.runtime_binding(fingerprint)
+        m.activate_runtime(binding)
+        owner = sorted(m.problem(fingerprint).entities["agents"])[0]
+        assert m.facade.models[owner].model_id == "qwen3.5:9b"
+        assert m.facade.models["QUALITY_STRATEGY"].model_id == "qwen3.5:9b"
+        assert m.facade.models["default"].model_id == "qwen3.5:4b"
+        view = c.get(P + "/config", headers=headers).json()
+        view["providers"]["ollama"]["enabled"] = False
+        view["providers"]["openrouter"]["enabled"] = True
+        view["local_only"] = False
+        view["assignments"] = {name: {"provider": "openrouter", "model": None} for name in view["assignments"]}
+        view["owner_overrides"] = {}
+        reads = len(inventory_reads)
+        assert c.post(P + "/config", headers=headers, json=editable(view)).status_code == 200
+        assert c.get("/api/v1/health").json()["status"] == "ok"
+        ready = c.get("/api/v1/ready")
+        assert ready.status_code == 503 and ready.json()["api_ready"] and not ready.json()["planning_ready"]
+        assert len(inventory_reads) == reads
+        from campusflow.http_backend.manager import APIError
+        import pytest
+        with pytest.raises(APIError) as stale:
+            m.captured({"captured": {"mode": "fresh", "dataset": fingerprint, **binding}})
+        assert stale.value.code == "MODEL_CONFIGURATION_CHANGED"

@@ -20,11 +20,11 @@ from campusflow.phase6_4.importer import load, validate
 from campusflow.phase6_4.service import Checkpoints, Principal, export
 from campusflow.phase6_4.solver import Result
 from campusflow.phase6_5.policy import PURPOSE, HostPolicy
-from campusflow.phase6_6.transport import LOCAL_ALLOWLIST, CampaignLedger, ModelSpec, Phase66Router
+from campusflow.phase6_6.transport import CampaignLedger, ModelSpec, Phase66Router
 from campusflow.phase6_8.engine import POLICY, Config
 from campusflow.phase6_8.service import HybridBackend, NOTICE
 
-from .settings import Settings
+from .settings import ROLES as MODEL_ROLES, Settings
 from .storage import Journal, fsync_directory, private_directory, private_read
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -70,7 +70,8 @@ class Inventory:
                     with httpx.Client(timeout=1.5, trust_env=False, follow_redirects=False) as client:
                         r = client.get("http://127.0.0.1:11434/api/tags")
                         r.raise_for_status()
-                        self.cached = {m["name"]:m["digest"] for m in r.json()["models"] if isinstance(m.get("digest"),str)}
+                        self.cached = {m["name"]:m["digest"] for m in r.json()["models"] if isinstance(m.get("digest"),str) and not m.get("remote_host")
+                                       and not m["name"].lower().endswith(":cloud")}
                 except (httpx.HTTPError, ValueError, KeyError, TypeError):
                     self.cached = {}
                 self.expiry = monotonic()+2
@@ -82,6 +83,7 @@ class Manager:
         self.state = private_directory(state)
         self.directory = private_directory(self.state/"datasets")
         self.checkpoints = Checkpoints(self.state/"checkpoints", private_read(self.state/"checkpoint.key"))
+        self.settings = Settings(self.state, model_assignments)
         self.journal = Journal(state)
         self.lock = RLock()
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="campusflow-local")
@@ -90,20 +92,16 @@ class Manager:
         self.active_control = {}
         self.closing = False
         self.inventory = inventory or Inventory()
-        self.settings = Settings(self.state, model_assignments)
-        self.model_assignments = dict(model_assignments)
-        provider,transport=("ollama","AUTONOMOUS_HTTP") if router is None else ("mock","MOCK")
-        self.model_specs = {r:ModelSpec(provider,m,0.01,transport_mode=transport,max_output_tokens=96,context_size=2048)
-                            for r,m in self.model_assignments.items()}
+        self.injected_router = router is not None
         self.grants = frozenset(private_grants)
         # The injectable router is a code-only seam for documented scripted tests.
         self.router = router or Phase66Router(CampaignLedger(max_local_calls=2000,max_external_calls=0,
             max_tokens_per_provider=2_000_000,log_path=self.state/"provider-ledger.jsonl"),
-            installed_ollama=set(),warm_local=True,experiment_label="http-backend")
+            installed_ollama=set(),warm_local=True,experiment_label="http-backend",use_installed_local_models=True)
         self.problems={}
         peer_slots={fp:{event:tuple(slot) for event,slot in entries.items()}
                     for fp,entries in (peer_preferences or {}).items()}
-        self.facade = HybridBackend(self.checkpoints,local_policies={},models=self.model_specs,router=self.router,
+        self.facade = HybridBackend(self.checkpoints,local_policies={},models={},router=self.router,
                                     peer_preferences=peer_slots)
         self.invalid_datasets = 0
         try:
@@ -292,6 +290,11 @@ class Manager:
     def update_provider_settings(self, body):
         with self.lock:
             self.ensure_idle()
+            for fingerprint, overrides in body.owner_overrides.items():
+                problem=self.problem(fingerprint)
+                aliases={f"O{index}" for index in range(1,len(problem.entities["agents"])+1)}
+                if not overrides.keys()<=aliases:
+                    raise APIError(422,"INVALID_DATASET_OWNER_ALIAS")
             self.settings.update(body)
             return self.provider_settings()
 
@@ -301,25 +304,72 @@ class Manager:
             inventory=self.inventory() if provider=="ollama" and profile.enabled else {}
             return self.settings.check(provider,inventory)
 
-    def get_models(self):
-        visible=self.inventory()
-        return {"provider":"ollama","available":sorted(visible.keys() & LOCAL_ALLOWLIST),"assignments":self.model_assignments,
-                "requested_temperature":0.01,"local_only":True,"ready":set(self.model_assignments.values())<=visible.keys()}
+    def effective_models(self, fingerprint=None):
+        roles={role:self.settings.effective(role) for role in MODEL_ROLES if role!="PDF_EXTRACTION"}
+        if fingerprint is not None:
+            problem=self.problem(fingerprint)
+            scoped=self.settings.value.owner_overrides.get(fingerprint,{})
+            for index, owner in enumerate(sorted(problem.entities["agents"]),1):
+                override=scoped.get(f"O{index}") or self.settings.value.legacy_owners.get(owner)
+                if override is not None:
+                    roles[owner]=(override.provider,override.model or self.settings.value.providers[override.provider].model)
+        return roles
 
-    def refresh_models(self):
-        visible=self.inventory()
-        required=set(self.model_assignments.values())
-        if not required<=visible.keys():
-            raise APIError(503,"LOCAL_MODEL_UNAVAILABLE")
-        return {name:visible[name] for name in sorted(required)}
+    def model_readiness(self, selections):
+        local = self.settings.value.providers["ollama"].enabled
+        inventory=self.inventory() if local and any(p=="ollama" for p,_ in selections.values()) else {}
+        checks={role:self.settings.check(provider,inventory,model=model).status
+                for role,(provider,model) in selections.items()}
+        return inventory,{role:code for role,code in checks.items() if code!="MODEL_AVAILABLE"}
+
+    def get_models(self):
+        with self.lock:
+            selections=self.effective_models()
+            visible,blocked=self.model_readiness(selections)
+            provider, _ = selections["default"]
+            return {"provider":provider,"available":sorted(visible),
+                    "assignments":{role:model for role,(_,model) in selections.items()},
+                    "requested_temperature":0.01,"local_only":self.settings.value.local_only,"ready":not blocked}
+
+    def preparation_runtime(self, *, require_available=True):
+        provider, model = self.settings.effective("PDF_EXTRACTION")
+        profile=self.settings.value.providers[provider]
+        if provider!="ollama" or not profile.enabled:
+            raise APIError(503,"PDF_EXTRACTION_LOCAL_PROVIDER_REQUIRED")
+        inventory=self.inventory() if require_available else {}
+        if require_available and model not in inventory:
+            raise APIError(503,"PDF_EXTRACTION_MODEL_UNAVAILABLE")
+        return {"settings_revision":self.settings.value.revision,"provider":provider,"model":model,
+                "model_digest":inventory.get(model),"base_url":"http://127.0.0.1:11434","temperature":0.01}
+
+    def runtime_binding(self, fingerprint):
+        models=self.effective_models(fingerprint)
+        inventory,blocked=self.model_readiness(models)
+        if blocked:
+            code=next(iter(blocked.values()))
+            raise APIError(503,"LOCAL_MODEL_UNAVAILABLE" if code in {"MODEL_UNAVAILABLE","PROVIDER_UNAVAILABLE"} else code)
+        return {"settings_revision":self.settings.value.revision,"models":{role:list(pair) for role,pair in models.items()},
+                "model_digests":{model:inventory[model] for _,model in models.values()}}
+
+    def activate_runtime(self, capture):
+        provider,transport=("mock","MOCK") if self.injected_router else ("ollama","AUTONOMOUS_HTTP")
+        with self.facade.lock:
+            self.facade.models={role:ModelSpec(provider,model,0.01,transport_mode=transport,max_output_tokens=96,context_size=2048)
+                                for role,(_,model) in capture["models"].items()}
+        if isinstance(self.router,Phase66Router):
+            self.router.installed_ollama=set(capture["model_digests"])
 
     def captured(self,row, *, verify_models=True):
-        if row["captured"]["mode"]=="validate_existing":
-            return
-        if self.model_assignments!=row["captured"]["models"]:
+        capture=row["captured"]
+        if capture["mode"]=="validate_existing":
+            return capture
+        if capture.get("settings_revision")!=self.settings.value.revision:
             raise APIError(409,"MODEL_CONFIGURATION_CHANGED")
-        if verify_models and self.refresh_models()!=row["captured"]["model_digests"]:
-            raise APIError(409,"MODEL_IDENTITY_CHANGED")
+        if verify_models:
+            current=self.runtime_binding(capture["dataset"])
+            if capture["models"]!=current["models"] or capture["model_digests"]!=current["model_digests"]:
+                raise APIError(409,"MODEL_IDENTITY_CHANGED")
+        return capture
 
     def _submit(self,identifier,body,callback):
         self.busy=identifier
@@ -328,9 +378,8 @@ class Manager:
             try:
                 self.journal.settle(identifier,"RUNNING",body)
                 if body["kind"] not in {"DEFER","ABORT"} and body.get("requires_model",True):
-                    visible=self.refresh_models()
-                    if isinstance(self.router,Phase66Router):
-                        self.router.installed_ollama=set(visible)
+                    capture=self.captured(self.journal.run(rid))
+                    self.activate_runtime(capture)
                 answer=callback()
                 child=None
                 if body["kind"]=="APPROVE":
@@ -372,8 +421,10 @@ class Manager:
             return [(403,"LOCAL_SIMULATION_GRANT_REQUIRED")]
         if (mode=="fresh" and p.locks) or (mode=="replan" and p.existing is None):
             return [(422,"DATASET_MODE_INCOMPATIBLE")]
-        if not self.get_models()["ready"]:
-            return [(503,"LOCAL_MODEL_UNAVAILABLE")]
+        try:
+            self.runtime_binding(fingerprint)
+        except APIError as error:
+            return [(error.status,error.code)]
         return []
 
     def start(self,principal,req):
@@ -387,9 +438,9 @@ class Manager:
             if problems:
                 raise APIError(*problems[0])
             requires=req.mode!="validate_existing"
-            digest_map=self.refresh_models() if requires else {}
-            capture={"dataset":req.dataset_fingerprint,"mode":req.mode,"models":self.model_assignments,
-                     "model_digests":digest_map,"local_simulation":requires,"options":req.options.model_dump()}
+            binding=self.runtime_binding(req.dataset_fingerprint) if requires else {}
+            capture={"dataset":req.dataset_fingerprint,"mode":req.mode,**binding,
+                     "local_simulation":requires,"options":req.options.model_dump()}
             body={"kind":"START","requires_model":requires,"accepted_config":req.options.model_dump()}
             identifier=self.admit(principal,route,req,body)
             try:

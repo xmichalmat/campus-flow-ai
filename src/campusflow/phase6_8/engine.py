@@ -157,7 +157,7 @@ class Runtime:
         return tuple(sorted(set(line["targets"])-{a.event_id for a in self.board.state}))
 
     def infer(self,actor,stage, choices, packet, prompt, *, deadline=None):
-        model=self.models.get(actor) or self.models.get(stage) or self.models.get("default")
+        model=self.models.get(stage) or self.models.get(actor) or self.models.get("default")
         end=min(self.deadline,deadline) if deadline is not None else self.deadline
         if not self.router or not model or model.provider not in {"ollama","mock"}:
             self.event(stage,source="HOST",actor=actor,status="MODEL_UNAVAILABLE")

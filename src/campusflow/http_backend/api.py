@@ -189,11 +189,20 @@ def create_app(state, *, port=8000, origins=("http://127.0.0.1:5173","http://loc
         m=manager(req)
         config=m.get_models()
         missing=sorted(set(config["assignments"].values())-set(config["available"]))
-        available=not missing and not m.invalid_datasets
+        available=config["ready"] and not m.invalid_datasets
         if not available:
             res.status_code=503
+        blocker=None
+        if not req.app.state.preparation or not req.app.state.preparation.available:
+            blocker="PREPARATION_CLI_UNAVAILABLE"
+        else:
+            try:
+                m.preparation_runtime()
+            except APIError as error:
+                blocker=error.code
         return {"ready":available,"storage":"DEGRADED" if m.invalid_datasets else "READY",
-                "runtime":POLICY,"model_ready":not missing,"unavailable_models":missing}
+                "runtime":POLICY,"model_ready":config["ready"],"unavailable_models":missing,
+                "planning_ready":available,"extraction_ready":blocker is None,"extraction_blocker":blocker}
 
     @protected.get("/capabilities",response_model=Capabilities)
     def capabilities(req: Request):

@@ -184,8 +184,11 @@ class Preparation:
                 else:
                     sample = work / "sample.pdf"
                     shutil.copyfile(demo / "syllabi/MOCK-122105.pdf", sample)
+                    runtime = self.manager.preparation_runtime(require_available=False)
                     report = await self.invoke(work, [
                         "--runs-dir", str(runs), "live-demo", str(sample), "--run-id", job.job_id,
+                        "--provider", runtime["provider"], "--model", runtime["model"],
+                        "--temperature", str(runtime["temperature"]),
                     ], 240)
                     job.report = {key: report[key] for key in (
                         "documents_total", "documents_succeeded", "documents_failed", "model", "requested_temperature",

@@ -21,6 +21,7 @@ from .quality import participation, quality
 from .semantics import INJECTION_PATTERNS, Preference, apply_gap, preview_gap
 
 VERSION="campusflow-ui/1.1-local-hybrid"
+LEGACY_READ_SOURCE="a65dff27d153edb4cb75db3c062273cc61df21ff1ccf9dba81e69f30dda8cfd3"
 NOTICE=("Lokální výzkumná simulace — souhlasy agentů jsou simulovány podle experimentální politiky. "
         "Výsledný rozvrh nepředstavuje schválený univerzitní rozvrh.")
 
@@ -75,7 +76,7 @@ class HybridBackend(Backend):
 
     def _read(self,run_id):
         row=self.checkpoints.read(run_id)
-        if (row.get("facade")!=VERSION or row.get("policy")!=POLICY or row.get("source")!=self.source
+        if (row.get("facade")!=VERSION or row.get("policy")!=POLICY or row.get("source") not in {self.source,LEGACY_READ_SOURCE}
                 or row.get("peer_config")!=digest(self.peer_preferences.get(row["dataset"],{}))):
             raise ValueError("incompatible runtime checkpoint")
         return row
@@ -102,6 +103,8 @@ class HybridBackend(Backend):
     def _execute_run(self,principal,run_id):
         with self.lock:
             r=self._read(run_id)
+            if r["source"]!=self.source:
+                raise ValueError("execution of legacy checkpoint requires its original application version")
             if run_id in self.active or r["status"] not in {"READY","RUNNING","PAUSED","HUMAN_HANDOFF"}:
                 raise ValueError("run not executable")
             p=self._problem(r["dataset"])

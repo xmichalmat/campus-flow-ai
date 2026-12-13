@@ -203,8 +203,8 @@ def test_recovery_marks_accepted_pause_not_applied_and_guards_corruption(local):
         manager=app.state.manager
         host=Principal("local-decision_maker","decision_maker")
         rid=manager.facade.prepare(host,report["fingerprint"],"replan")
-        manager.journal.insert_run(rid,{"dataset":report["fingerprint"],"mode":"replan","models":manager.model_assignments,
-            "model_digests":{"qwen3.5:4b":"scripted-digest"},"options":{},"local_simulation":True})
+        manager.journal.insert_run(rid,{"dataset":report["fingerprint"],"mode":"replan",
+            **manager.runtime_binding(report["fingerprint"]),"options":{},"local_simulation":True})
         row=manager.facade._read(rid)
         row["status"]="RUNNING"
         manager.checkpoints.write(row)

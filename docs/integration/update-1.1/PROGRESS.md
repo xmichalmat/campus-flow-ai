@@ -1,6 +1,6 @@
 # CampusFlow AI Update 1.1 · persistent checkpoint
 
-- UTC checkpoint: 2026-12-13T12:58:47+00:00
+- UTC checkpoint: 2026-12-13T13:03:34+00:00
 - Agent: Codex. No successor transition yet.
 - Workspace: /Users/xmatonoh/campus-flow-ai (original checkout, no linked worktrees).
 - Current branch: update/1.1-user-data-llm, created from main 444ffc8c3fd37565fb240d353631f29b478ba50c (origin/main 4b9bf84b66f2363ca73e83b4d81f370df5c3debc). The workspace had no staged or unstaged tracked changes. Only TASK.md was user-untracked. Existing ignored assets: .local/app, two Python environments, build/egg metadata, ui/node_modules, ui/dist, and .DS_Store entries. Preserve all. Source refs: engine a9510f6c3a90fb196172f57d0642b0179f8416f2, ui 564764a89a8cf6dc383206edf90cc55273e93e40, format-prepper 0406939566542f05e058850f1a20c9f1b420c6b8, integration/full-application 444ffc8c3fd37565fb240d353631f29b478ba50c.
@@ -28,3 +28,14 @@
 
 - M2 verification passed. Engine/backend 101 passed, 8 skipped, and UI 31 passed with typecheck; both exit 0. Logs and exited PIDs under .local/update-1.1-verification/m2. Credential persistence including restart, role enforcement, optimistic conflict, blank preservation, replacement, deletion and no key in responses checked. U06 PARTIAL pending runtime and full browser; U09 PARTIAL pending remaining security scope.
 - Next M3: inspect manager capture/recovery and H68 source fingerprint before changes. Add safe effective local specs and readiness for selected workflow. Validate owner override via stable dataset-scoped aliases. Bind signed runtime and job capture, block stale resumes and preserve readable old signed results as applicable. Add local shared config to prep child. Cloud adapters must stay behind explicit current authorization evidence; no credentials or private inputs available for live external qualification.
+
+## M3 active · shared routing
+- M2 checkpoint 4ae0f1007987c7d1dfae0392474347776348d7c6. Main unchanged. M2 commits cover settings store, HTTP and UI; M3 must bind active inference and startup. Published cloud pricing docs reviewed. No external API or private data transfer.
+- Operator has now supplied the actual archive as a private local attachment. Use it for bounded inventory and permitted local checks only. The snapshot of earlier availability above is historical. Keep the archive, its names and private contents out of Git/evidence. No full 113-document inference campaign. Next: verify attachment structure in memory without extraction, implement M3 local spec resolution and immutable capture, then reuse inventory in M4 HTTP acceptance.
+
+- Actual supplied ZIP inventory in memory: 4,766,838 bytes, 113 PDF entries, 5,105,558 inflated PDF bytes, all magic headers and CRC passed; no filenames printed, no extraction run. M3 routing locally wired (manager/transport/H68 stage precedence and legacy signed read compatibility), prep live-sample captures shared role, cloud authorization remains fail closed. Changed start.sh to proceed on health with planning/extraction readiness separately. Tests next with M3 engine/UI logs under .local/update-1.1-verification/m3. Keep main unchanged. No task-owned servers running.
+
+- M3 first test execution: UI exit 0, engine 101 passed/8 skipped and one failure because the crash-recovery fixture manually built the old journal shape via removed Manager.model_assignments. Test fixture must construct the real current binding via Manager.runtime_binding; rerun engine, then checkpoint local routing and continue bulk. Logs .local/update-1.1-verification/m3. Cloud adapters/qualifications U08 remain pending; deny-by-default is active.
+
+- M3 local routing checkpoint verified: engine/backend 102 passed, 8 skipped, 1 inherited warning after adapting crash-recovery fixture to actual new journal shape; UI typecheck and 31 tests passed. Local roles and dataset-owner overrides feed active runtime; pending legacy work cannot silently rebind. Disabling Ollama avoids metadata calls, API still starts with blocked planning readiness. Cloud active adapters and qualification still pending (M3 PARTIAL, U08 BLOCKED). Existing host grants preserved. No long processes.
+- Next M4: implement private durable bulk jobs with bounded ZIP validation and one parser process per document. Reuse parser parse/review/supplementary importer/adapter. Make own upload distinct from existing demo; preserve prepared ZIP byte identity. Test actual supplied archive via private HTTP inventory without exposing names, use authorized synthetic inputs for live content/outputs.

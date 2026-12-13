@@ -21,7 +21,6 @@ fi
 command -v node >/dev/null
 node -e 'if (Number(process.versions.node.split(".")[0]) < 22) process.exit(1)'
 command -v curl >/dev/null
-command -v ollama >/dev/null
 "$engine" -P - "$backend_port" "$frontend_port" "$config" <<'PY'
 import socket
 import sys
@@ -39,10 +38,6 @@ for port in ports:
     except OSError:
         raise SystemExit(f"Loopback port {port} is occupied. No processes were stopped.")
 PY
-ollama_models="$(OLLAMA_HOST=http://127.0.0.1:11434 ollama list)"
-if ! printf '%s\n' "$ollama_models" | awk 'NR > 1 {print $1}' | grep -Fxq 'qwen3.5:9b'; then
-  printf '%s\n' 'qwen3.5:9b is unavailable. Prepared extraction reuse is available without it.' >&2
-fi
 "$engine" -P -m campusflow.http_backend init --state "$state"
 
 backend_pid=
@@ -69,11 +64,9 @@ for attempt in {1..100}; do
   fi
   sleep .2
 done
-if ! curl --noproxy '*' -fsS --max-time 6 "$endpoint/ready" >/dev/null; then
-  printf '%s\n' 'Backend readiness failed. Check Ollama and the configured scheduling model roles.' >&2
-  curl --noproxy '*' -sS --max-time 6 "$endpoint/ready" >&2
-  exit 1
-fi
+printf '%s\n' 'API is running. Planning and extraction readiness:'
+curl --noproxy '*' -sS --max-time 6 "$endpoint/ready" || true
+printf '\n'
 
 (cd ui && exec node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port "$frontend_port" --strictPort) &
 frontend_pid=$!

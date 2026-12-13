@@ -77,6 +77,10 @@ class Readiness(Strict):
     runtime: str
     model_ready: bool
     unavailable_models: list[str]
+    api_ready: bool = True
+    planning_ready: bool
+    extraction_ready: bool
+    extraction_blocker: str | None = None
 
 
 class ImportResult(Strict):
