@@ -83,6 +83,35 @@ class Readiness(Strict):
     extraction_blocker: str | None = None
 
 
+class SimulationCandidate(Strict):
+    fingerprint: Fingerprint
+    dataset_id: str
+    name: str
+    revision: int
+    data_kind: Literal["hybrid"]
+    purpose: Literal["phase65-local-research-simulation"]
+    scope: Literal["local-only"]
+
+
+class SimulationReceipt(Strict):
+    grant_id: Id
+    import_id: Id
+    authorized_by: str
+    authorized_at: str
+    expires_at: str
+    revoked_at: str | None = None
+
+
+class SimulationConsent(Strict):
+    fingerprint: Fingerprint
+    attested: bool
+
+
+class SimulationRevocation(Strict):
+    fingerprint: Fingerprint
+    grant_id: Id
+
+
 class ImportResult(Strict):
     import_id: Id
     import_status: str
@@ -90,6 +119,9 @@ class ImportResult(Strict):
     fingerprint: Fingerprint | None
     issues: list[dict]
     local_simulation_allowed: bool
+    candidate: SimulationCandidate | None = None
+    simulation_receipt: SimulationReceipt | None = None
+    authorization_status: Literal["REQUIRED", "AUTHORIZED", "EXPIRED", "REVOKED"] | None = None
 
 
 class DatasetSummary(Strict):

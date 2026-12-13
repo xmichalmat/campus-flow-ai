@@ -25,7 +25,7 @@ from .bulk_archive import BulkArchiveError
 from .contracts import (
     Approve, Capabilities, Case, Command, DatasetDetail, DatasetSummary, Decision, Error, EventPage, Fingerprint,
     Health, Id, ImportResult, Job, ModelSettings, Preview, Readiness, RequestId, ResultView, RunCreate, RunView, Schedule,
-    RunPreflight, RunPreflightResult,
+    RunPreflight, RunPreflightResult, SimulationConsent, SimulationRevocation,
 )
 from .preparation import Preparation, PreparationJob, PreparationRequest
 from .manager import APIError, MAX_UPLOAD, Manager
@@ -270,10 +270,17 @@ def create_app(state, *, port=8000, origins=("http://127.0.0.1:5173","http://loc
     @protected.get("/imports/{import_id}",response_model=ImportResult)
     def import_status(req: Request, import_id: Id):
         actor(req,*writers)
-        data=manager(req).journal.get_import(import_id)
-        if data is None:
-            raise APIError(404,"IMPORT_NOT_FOUND")
-        return data
+        return manager(req).import_status(import_id)
+
+    @protected.post("/imports/{import_id}/local-simulation-grant", response_model=ImportResult)
+    def grant_local_simulation(req: Request, import_id: Id, body: SimulationConsent):
+        principal = actor(req, "decision_maker")
+        return manager(req).change_simulation_grant(principal, import_id, body)
+
+    @protected.post("/imports/{import_id}/local-simulation-grant/revoke", response_model=ImportResult)
+    def revoke_local_simulation(req: Request, import_id: Id, body: SimulationRevocation):
+        principal = actor(req, "decision_maker")
+        return manager(req).change_simulation_grant(principal, import_id, body, revoke=True)
 
     @protected.get("/datasets",response_model=list[DatasetSummary])
     def datasets(req: Request):

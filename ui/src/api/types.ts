@@ -48,6 +48,7 @@ export interface Dataset {
   academic_period: string;
   data_kind: string;
   manifest_hash: string;
+  local_simulation_allowed?: boolean;
   solvability: Solvability;
   counts: Record<'events' | 'components' | 'sections' | 'groups' | 'students' | 'teachers' | 'agents' | 'buildings' | 'rooms', number>;
   calendar: Calendar;
@@ -79,7 +80,21 @@ export interface Issue {
   entity_id?: Id;
 }
 export interface ImportRequest { files: File[]; mock_scenario?: string }
+export interface SimulationCandidate {
+  fingerprint: string; dataset_id: string; name: string; revision: number;
+  data_kind: 'hybrid'; purpose: string; scope: 'local-only';
+}
+
+export interface SimulationReceipt {
+  grant_id: Id; import_id: Id; authorized_by: string;
+  authorized_at: string; expires_at: string; revoked_at: string | null;
+}
+
 export interface ImportReport {
+  local_simulation_allowed?: boolean;
+  candidate?: SimulationCandidate | null;
+  simulation_receipt?: SimulationReceipt | null;
+  authorization_status?: 'REQUIRED' | 'AUTHORIZED' | 'EXPIRED' | 'REVOKED' | null;
   import_id: Id;
   file_name: string;
   status: 'UPLOADING' | 'VALIDATING' | 'ACCEPTED' | 'REJECTED';
@@ -379,6 +394,8 @@ export class ApiError extends Error {
 export interface Api {
   getCapabilities(): Promise<Capabilities>; // GET /capabilities
   importDataset(req: ImportRequest): Promise<{ import_id: Id }>; // POST /datasets/import
+  grantLocalSimulation?(import_id: Id, fingerprint: string): Promise<void>;
+  revokeLocalSimulation?(import_id: Id, fingerprint: string, grantId: Id): Promise<void>;
   getImport(import_id: Id): Promise<ImportReport>; // GET /imports/{import_id}
   getDataset(snapshot_id: Id): Promise<Dataset>; // GET /datasets/{snapshot_id}
   checkRun(snapshot_id: Id, config: RunConfig): Promise<{ g6: GateState; blocking: Issue[] }>; // gate G6 after the mode is chosen

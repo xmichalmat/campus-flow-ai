@@ -487,10 +487,29 @@ export function createAppStore(deps: StoreDeps) {
       rep = await api.getImport(import_id);
     }
     set({ importReport: rep });
-    if (rep.status === 'ACCEPTED' && rep.snapshot_id) {
+    if (rep.status === 'ACCEPTED' && rep.snapshot_id && (!rep.candidate || rep.local_simulation_allowed)) {
       const dataset = await api.getDataset(rep.snapshot_id);
       if (state.run && TERMINAL.includes(state.run.status)) leaveRun();
       set({ dataset, draft: null });
+    }
+  }
+
+  async function changeLocalSimulation(revoke = false) {
+    const rep = state.importReport;
+    if (!rep?.candidate || state.importBusy) return;
+    set({ importBusy: true, importError: null });
+    try {
+      if (revoke && api.revokeLocalSimulation && rep.simulation_receipt) {
+        await api.revokeLocalSimulation(rep.simulation_receipt.import_id, rep.candidate.fingerprint, rep.simulation_receipt.grant_id);
+        if (state.dataset?.snapshot_id === rep.candidate.fingerprint) set({ dataset: null, draft: null });
+      } else if (!revoke && api.grantLocalSimulation) {
+        await api.grantLocalSimulation(rep.import_id, rep.candidate.fingerprint);
+      }
+      await followImport(rep.import_id);
+    } catch (e) {
+      set({ importError: errorText(e) });
+    } finally {
+      set({ importBusy: false });
     }
   }
 
@@ -511,7 +530,11 @@ export function createAppStore(deps: StoreDeps) {
 
         if (saved.snapshot_id) {
           await api.getDataset(saved.snapshot_id).then(
-            dataset => set({ dataset, draft: saved.draft ?? null }, false),
+            dataset => {
+              if (dataset.data_kind !== 'hybrid' || dataset.local_simulation_allowed !== false) {
+                set({ dataset, draft: saved.draft ?? null }, false);
+              }
+            },
             () => {},
           );
         }
@@ -524,7 +547,7 @@ export function createAppStore(deps: StoreDeps) {
           rep &&
           (rep.status === 'UPLOADING' ||
             rep.status === 'VALIDATING' ||
-            (rep.status === 'ACCEPTED' && rep.snapshot_id !== saved.snapshot_id));
+            (rep.status === 'ACCEPTED' && rep.snapshot_id !== saved.snapshot_id && (!rep.candidate || rep.local_simulation_allowed)));
         if (unsettled) {
           set({ importBusy: true }, false);
           void followImport(rep.import_id)
@@ -649,6 +672,7 @@ export function createAppStore(deps: StoreDeps) {
     manualReconnect,
     importDataset,
     followImport,
+    changeLocalSimulation,
     startRun,
     stopRun,
     leaveRun,
@@ -679,3 +703,4 @@ export const simulateDisconnect = defaultStore.simulateDisconnect;
 export const dismissWarnings = defaultStore.dismissWarnings;
 
 export const acceptImport = defaultStore.followImport;
+export const changeLocalSimulation = defaultStore.changeLocalSimulation;

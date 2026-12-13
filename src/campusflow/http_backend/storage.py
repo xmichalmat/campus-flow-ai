@@ -88,6 +88,11 @@ class Journal:
                 db.executescript("""
                     PRAGMA journal_mode=WAL;
                     CREATE TABLE IF NOT EXISTS imports (id TEXT PRIMARY KEY, body TEXT NOT NULL);
+                    CREATE TABLE IF NOT EXISTS simulation_receipts (
+                        import_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, envelope TEXT NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS simulation_receipts_fingerprint
+                      ON simulation_receipts(fingerprint);
                     CREATE TABLE IF NOT EXISTS runs (
                         id TEXT PRIMARY KEY, captured TEXT NOT NULL, recovery TEXT
                     );
@@ -176,3 +181,30 @@ class Journal:
         with self.db() as db:
             row = db.execute("SELECT body FROM imports WHERE id=?", (import_id,)).fetchone()
         return json.loads(row["body"]) if row else None
+
+    def latest_candidate(self, dataset_id):
+        with self.db() as db:
+            row = db.execute("""SELECT id FROM imports
+                WHERE json_extract(body, '$.candidate.dataset_id')=? ORDER BY rowid DESC LIMIT 1""",
+                (dataset_id,)).fetchone()
+        return row["id"] if row else None
+
+    def simulation_receipt(self, *, fingerprint=None, import_id=None):
+        with self.db() as db:
+            if import_id is not None:
+                row = db.execute("SELECT envelope FROM simulation_receipts WHERE import_id=?",
+                                 (import_id,)).fetchone()
+            else:
+                row = db.execute("""SELECT envelope FROM simulation_receipts
+                    WHERE fingerprint=? ORDER BY rowid DESC LIMIT 1""", (fingerprint,)).fetchone()
+        return json.loads(row["envelope"]) if row else None
+
+    def save_simulation_receipt(self, claims, envelope, *, revoke=False):
+        packed = json.dumps(envelope)
+        with self.db() as db:
+            if revoke:
+                db.execute("UPDATE simulation_receipts SET envelope=? WHERE import_id=? AND fingerprint=?",
+                           (packed, claims["import_id"], claims["candidate"]["fingerprint"]))
+            else:
+                db.execute("INSERT INTO simulation_receipts VALUES (?,?,?)",
+                           (claims["import_id"], claims["candidate"]["fingerprint"], packed))

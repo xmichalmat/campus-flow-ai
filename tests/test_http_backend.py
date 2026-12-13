@@ -325,3 +325,40 @@ def test_host_toml_peer_slots_and_sanitized_negotiation_events(tmp_path):
         assert [x["choice"] for x in rounds]==["COUNTER_PREFERRED","ACCEPT"]
         assert all(r["source"]=="MOCK" and "slot" not in r for r in rounds)
         assert c.get(path+"/result",headers=auth).json()["validation"]["valid"]
+
+
+def test_scoped_simulation_consent_survives_reload_and_can_be_revoked(local):
+    state, data, app, script = local
+    manifest = data / "catalog_manifest.json"
+    changed = json.loads(manifest.read_bytes()) | {"data_kind": "hybrid"}
+    manifest.write_text(json.dumps(changed))
+    auth = headers(state)
+    operator = headers(state, "operator")
+    with TestClient(app, base_url=BASE) as c:
+        obsolete = import_result(c, data, operator).json()
+        current = import_result(c, data, operator).json()
+        fingerprint = current["fingerprint"]
+        path = f'{P}/imports/{current["import_id"]}/local-simulation-grant'
+        consent = {"fingerprint": fingerprint, "attested": True}
+        assert c.post(path, headers=operator, json=consent).json()["code"] == "ROLE_FORBIDDEN"
+        assert c.post(path, headers=auth, json=consent | {"attested": 1}).status_code == 422
+        assert c.post(path, headers=auth, json=consent | {"attested": False}).json()["code"] == "SIMULATION_ATTESTATION_REQUIRED"
+        old = f'{P}/imports/{obsolete["import_id"]}/local-simulation-grant'
+        assert c.post(old, headers=auth, json=consent).json()["code"] == "SIMULATION_CANDIDATE_STALE"
+        assert c.post(path, headers=auth, json=consent | {"fingerprint": "0" * 64}).json()["code"] == "SIMULATION_CANDIDATE_MISMATCH"
+        response = c.post(path, headers=auth, json=consent)
+        assert response.status_code == 200
+        receipt = response.json()["simulation_receipt"]
+        assert response.json()["candidate"]["scope"] == "local-only"
+        assert c.post(path, headers=auth, json=consent).json()["simulation_receipt"] == receipt
+    with TestClient(app, base_url=BASE) as c:
+        assert c.get(P + "/datasets/" + fingerprint, headers=operator).json()["local_simulation_allowed"]
+        revoke = {"fingerprint": fingerprint, "grant_id": receipt["grant_id"]}
+        assert c.post(path + "/revoke", headers=auth, json=revoke).json()["authorization_status"] == "REVOKED"
+        assert c.post(path + "/revoke", headers=auth, json=revoke).json()["authorization_status"] == "REVOKED"
+        assert c.post(path, headers=auth, json=consent).json()["code"] == "SIMULATION_CANDIDATE_STALE"
+        new = import_result(c, data, operator).json()
+        assert new["authorization_status"] == "REQUIRED"
+        assert not new["local_simulation_allowed"]
+        assert c.post(f'{P}/imports/{new["import_id"]}/local-simulation-grant', headers=auth, json=consent).status_code == 200
+    assert script.calls == 0

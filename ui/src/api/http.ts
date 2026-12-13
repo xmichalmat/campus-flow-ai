@@ -68,7 +68,7 @@ interface WireEvent {
 interface EventPage { events: WireEvent[]; next_cursor: number; last_seq: number }
 interface WireDataset {
   snapshot_id: string; name: string; dataset_id: string; dataset_revision: number;
-  format_version: string; academic_period: string; data_kind: string;
+  format_version: string; academic_period: string; data_kind: string; local_simulation_allowed: boolean;
   counts: Omit<Dataset['counts'], 'components'> & { courses: number };
   days: number[];
   periods: { period: number; start_minute: number; end_minute: number }[];
@@ -109,7 +109,7 @@ async function request(path: string, init?: RequestInit) {
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { code?: string };
     const code = body.code ?? `HTTP_${response.status}`;
-    throw new ApiError(code, code === 'AUTHENTICATION_REQUIRED' ? 'Připojte místní přístupový token.' : 'Backend požadavek odmítl.');
+    throw new ApiError(code, requestReasons[code] ?? 'Backend požadavek odmítl.');
   }
   return response;
 }
@@ -140,7 +140,7 @@ function mapDataset(row: WireDataset): Dataset {
   return {
     snapshot_id: row.snapshot_id, dataset_id: row.dataset_id, name: row.name, revision: row.dataset_revision,
     format_version: row.format_version, academic_period: row.academic_period, data_kind: row.data_kind,
-    manifest_hash: row.snapshot_id, solvability: 'NOT_TESTED', mock: false,
+    manifest_hash: row.snapshot_id, local_simulation_allowed: row.local_simulation_allowed, solvability: 'NOT_TESTED', mock: false,
     counts: { ...row.counts, components: row.counts.courses },
     calendar: { days: row.days, periods: row.periods.map(({ period, ...slot }) => ({ ...slot, period_id: period })) },
     buildings: entries(e.buildings, (building_id, item) => ({ building_id, ...item })),
@@ -327,7 +327,18 @@ export const live = {
 const imports = new Map<string, string>();
 const datasets = new Map<string, Dataset>();
 let version = '—';
+const requestReasons: Record<string, string> = {
+  AUTHENTICATION_REQUIRED: 'Připojte místní přístupový token.',
+  ROLE_FORBIDDEN: 'Tuto akci může provést místní rozhodovatel. V Nastavení použijte jeho přístupový soubor.',
+  LOCAL_SIMULATION_GRANT_REQUIRED: 'V části Datasety musí místní rozhodovatel povolit lokální zpracování tohoto hybridního datasetu.',
+  SIMULATION_CANDIDATE_STALE: 'Potvrzení vypršelo, bylo odebráno nebo kandidáta nahradil novější import. Nahrajte ZIP znovu.',
+  SIMULATION_CANDIDATE_MISMATCH: 'Import už neodpovídá ověřenému otisku. Nahrajte správný ZIP znovu.',
+  SIMULATION_ATTESTATION_REQUIRED: 'Potvrďte, že máte oprávnění k lokální výzkumné simulaci.',
+  SIMULATION_ALREADY_AUTHORIZED: 'Pro tento otisk už platí místní oprávnění. Obnovte stav importu.',
+  SIMULATION_RECEIPT_MISMATCH: 'Toto oprávnění se změnilo. Obnovte stav importu.',
+};
 const importReasons: Record<string, string> = {
+  ...requestReasons,
   SYLLABUS_ZIP_REQUIRES_PREPARATION: 'ZIP obsahuje sylaby PDF. Nahrajte jej v části Vytvořit vlastní dataset.',
   PACKAGE_INVENTORY: 'Obsah ZIPu neodpovídá formátu. Zkontrolujte názvy povinných JSON souborů.',
   MISSING_FILE: 'V ZIPu chybí povinný soubor. Doplňte jej podle specifikace datasetu.',
@@ -355,14 +366,25 @@ export const httpApi: Api = {
     imports.set(row.import_id, files[0].name);
     return row;
   },
+  async grantLocalSimulation(importId, fingerprint) {
+    await json(`/imports/${id(importId)}/local-simulation-grant`, post({ fingerprint, attested: true }));
+  },
+  async revokeLocalSimulation(importId, fingerprint, grant_id) {
+    await json(`/imports/${id(importId)}/local-simulation-grant/revoke`, post({ fingerprint, grant_id }));
+  },
   async getImport(importId) {
-    const row = await json<{ import_id: string; import_status: 'ACCEPTED' | 'REJECTED'; fingerprint: string | null; issues: Parameters<typeof issues>[0] }>(`/imports/${id(importId)}`);
+    const row = await json<{ import_id: string; import_status: 'ACCEPTED' | 'REJECTED'; fingerprint: string | null;
+      issues: Parameters<typeof issues>[0] } & Pick<Awaited<ReturnType<Api['getImport']>>,
+        'local_simulation_allowed' | 'candidate' | 'simulation_receipt' | 'authorization_status'>>(`/imports/${id(importId)}`);
+    if (row.fingerprint) datasets.delete(row.fingerprint);
     return { import_id: row.import_id, file_name: imports.get(row.import_id) ?? 'CampusFlow ZIP', status: row.import_status,
       gates: (['G0', 'G1', 'G2', 'G3', 'G4', 'G5', 'G6'] as const).map(gate => ({ gate,
         state: row.issues.some(issue => issue.gate === gate) ? 'FAILED'
           : row.import_status === 'ACCEPTED' && gate <= 'G3' ? 'PASSED' : 'NOT_EVALUATED',
       })),
-      issues: issues(row.issues), snapshot_id: row.fingerprint, mock: false };
+      issues: issues(row.issues), snapshot_id: row.fingerprint, mock: false,
+      local_simulation_allowed: row.local_simulation_allowed, candidate: row.candidate,
+      simulation_receipt: row.simulation_receipt, authorization_status: row.authorization_status };
   },
   async getDataset(fingerprint) {
     const existing = datasets.get(fingerprint);

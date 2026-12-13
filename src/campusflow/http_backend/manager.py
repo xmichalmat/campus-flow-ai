@@ -26,6 +26,8 @@ from campusflow.phase6_8.service import HybridBackend, NOTICE
 
 from .bulk_archive import pdf_only_zip
 from .settings import ROLES as MODEL_ROLES, Settings
+from .contracts import SimulationReceipt
+from .simulation_grants import SimulationGrants, candidate
 from .storage import Journal, fsync_directory, private_directory, private_read
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -83,9 +85,11 @@ class Manager:
     def __init__(self, state, *, model_assignments, private_grants=(), inventory=None, router=None, peer_preferences=None):
         self.state = private_directory(state)
         self.directory = private_directory(self.state/"datasets")
-        self.checkpoints = Checkpoints(self.state/"checkpoints", private_read(self.state/"checkpoint.key"))
+        key = private_read(self.state/"checkpoint.key")
+        self.checkpoints = Checkpoints(self.state/"checkpoints", key)
         self.settings = Settings(self.state, model_assignments)
         self.journal = Journal(state)
+        self.simulation_grants = SimulationGrants(self.journal, key)
         self.lock = RLock()
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="campusflow-local")
         self.busy = None
@@ -146,8 +150,74 @@ class Manager:
         with self.facade.lock:
             self.facade.datasets[snapshot.fingerprint] = snapshot
             self.problems[snapshot.fingerprint] = p
-            if snapshot.manifest.data_kind == "synthetic" or snapshot.fingerprint in self.grants:
-                self.facade.local_policies[snapshot.fingerprint] = HostPolicy(snapshot.fingerprint,PURPOSE,snapshot.manifest.data_kind)
+            self.local_allowed(snapshot)
+
+    def local_allowed(self, snapshot):
+        fingerprint = snapshot.fingerprint
+        kind = snapshot.manifest.data_kind
+        allowed = kind == "synthetic" or fingerprint in self.grants
+        if not allowed and kind == "hybrid":
+            allowed = self.simulation_grants.read(candidate(snapshot))[0] == "AUTHORIZED"
+        with self.facade.lock:
+            if allowed:
+                self.facade.local_policies[fingerprint] = HostPolicy(fingerprint, PURPOSE, kind)
+            else:
+                self.facade.local_policies.pop(fingerprint, None)
+        return allowed
+
+    def import_status(self, import_id):
+        with self.lock:
+            data = self.journal.get_import(import_id)
+            if data is None:
+                raise APIError(404, "IMPORT_NOT_FOUND")
+            fingerprint = data["fingerprint"]
+            snapshot = self.facade.datasets.get(fingerprint)
+            data["local_simulation_allowed"] = bool(snapshot and self.local_allowed(snapshot))
+            if snapshot and snapshot.manifest.data_kind == "hybrid":
+                expected = candidate(snapshot)
+                status, claims = self.simulation_grants.read(expected)
+                if status in {"EXPIRED", "REVOKED"} and claims["import_id"] != import_id and data.get("candidate"):
+                    status, claims = self.simulation_grants.read(expected, import_id=import_id)
+                data.update(candidate=expected, authorization_status=status,
+                    simulation_receipt={key: claims[key] for key in SimulationReceipt.model_fields} if claims else None)
+            return data
+
+    def change_simulation_grant(self, principal, import_id, request, *, revoke=False):
+        if principal.role != "decision_maker":
+            raise APIError(403, "ROLE_FORBIDDEN")
+        with self.lock:
+            stored = self.journal.get_import(import_id)
+            expected = stored.get("candidate") if stored else None
+            if (not expected or stored["import_status"] != "ACCEPTED"
+                    or expected["fingerprint"] != request.fingerprint):
+                raise APIError(409, "SIMULATION_CANDIDATE_MISMATCH")
+            if revoke:
+                status, claims = self.simulation_grants.read(expected, import_id=import_id)
+                current = self.simulation_grants.read(expected)[1]
+                if claims is None or claims["grant_id"] != request.grant_id or current != claims:
+                    raise APIError(409, "SIMULATION_RECEIPT_MISMATCH")
+                if status != "REVOKED":
+                    self.ensure_idle()
+                    self.simulation_grants.revoke(claims)
+                return self.import_status(import_id)
+            if request.attested is not True:
+                raise APIError(422, "SIMULATION_ATTESTATION_REQUIRED")
+            status, claims = self.simulation_grants.read(expected, import_id=import_id)
+            if status == "AUTHORIZED" and claims["authorized_by"] == principal.actor:
+                return self.import_status(import_id)
+            if (self.journal.latest_candidate(expected["dataset_id"]) != import_id
+                    or self.journal.simulation_receipt(import_id=import_id) is not None):
+                raise APIError(409, "SIMULATION_CANDIDATE_STALE")
+            if self.simulation_grants.read(expected)[0] == "AUTHORIZED" or request.fingerprint in self.grants:
+                raise APIError(409, "SIMULATION_ALREADY_AUTHORIZED")
+            self.ensure_idle()
+            path = self.directory / request.fingerprint
+            snapshot = None if path.is_symlink() else validate(path, seconds=15).snapshot
+            if (not snapshot or snapshot.manifest.data_kind != "hybrid" or candidate(snapshot) != expected
+                    or dict(snapshot.files) != dict(self.problem(request.fingerprint).snapshot.files)):
+                raise APIError(409, "SIMULATION_CANDIDATE_MISMATCH")
+            self.simulation_grants.authorize(expected, import_id, principal)
+            return self.import_status(import_id)
 
     def import_file(self,path):
         report = validate(path,seconds=15)
@@ -184,10 +254,11 @@ class Manager:
                 issue["entity_id"] = None
                 if issue.get("file") not in ADAPTERS:
                     issue["file"] = None
-            data.update(import_id=import_id,local_simulation_allowed=bool(
-                snapshot and snapshot.fingerprint in self.facade.local_policies))
+            if snapshot and snapshot.manifest.data_kind == "hybrid":
+                data["candidate"] = candidate(snapshot)
+            data.update(import_id=import_id, local_simulation_allowed=False)
             self.journal.put_import(import_id,data)
-        return data
+            return self.import_status(import_id)
 
     def problem(self,fingerprint):
         try:
@@ -367,6 +438,9 @@ class Manager:
 
     def captured(self,row, *, verify_models=True):
         capture=row["captured"]
+        snapshot = self.problem(capture["dataset"]).snapshot
+        if (capture["mode"] != "validate_existing" or snapshot.manifest.data_kind == "hybrid") and not self.local_allowed(snapshot):
+            raise APIError(403, "LOCAL_SIMULATION_GRANT_REQUIRED")
         if capture["mode"]=="validate_existing":
             return capture
         if capture.get("settings_revision")!=self.settings.value.revision:
@@ -421,9 +495,11 @@ class Manager:
 
     def preflight(self,fingerprint,mode,local_simulation):
         p=self.problem(fingerprint)
-        if mode=="validate_existing":
+        if mode == "validate_existing":
+            if p.snapshot.manifest.data_kind == "hybrid" and not self.local_allowed(p.snapshot):
+                return [(403, "LOCAL_SIMULATION_GRANT_REQUIRED")]
             return [] if p.existing is not None else [(422,"EXISTING_SCHEDULE_REQUIRED")]
-        if not local_simulation or fingerprint not in self.facade.local_policies:
+        if not local_simulation or not self.local_allowed(p.snapshot):
             return [(403,"LOCAL_SIMULATION_GRANT_REQUIRED")]
         if (mode=="fresh" and p.locks) or (mode=="replan" and p.existing is None):
             return [(422,"DATASET_MODE_INCOMPATIBLE")]
@@ -588,6 +664,7 @@ class Manager:
                 else:
                     if req.proposal_id not in row["previews"] or req.proposal_id in row["approvals"]:
                         raise APIError(409,"STALE_OR_USED_PROPOSAL")
+                    self.captured(entry, verify_models=False)
                     body["child_run_id"]=sha256((rid+req.proposal_id).encode()).hexdigest()[:32]
                     body["requires_model"]=False
                     callback=lambda:self.facade.preference_approve(principal,rid,req.proposal_id,expected_seq=req.expected_seq)
@@ -653,7 +730,7 @@ class Manager:
         manifest=p.snapshot.manifest
         summary={"snapshot_id":sid,"dataset_id":manifest.dataset_id,"name":manifest.name,"data_kind":manifest.data_kind,
                  "dataset_revision":manifest.revision,"counts":{k:len(v) for k,v in p.entities.items()},
-                 "local_simulation_allowed":sid in self.facade.local_policies}
+                 "local_simulation_allowed":self.local_allowed(p.snapshot)}
         if not detail:
             return summary
         entities=p.entities

@@ -8,7 +8,7 @@ import { Schedule } from '../components/Schedule';
 import { days, index, rows } from '../components/scheduleModel';
 import { Badge, Dl, download, ICON, Notice, Panel, TableScroll, usePaged, val, type Tone } from '../components/ui';
 import { DAY, fmtMin, keys, label, t } from '../i18n';
-import { importDataset, isActive, useStore } from '../store';
+import { changeLocalSimulation, importDataset, isActive, useStore } from '../store';
 
 const GATE_UI: Record<GateState, { tone: Tone; Icon: typeof CheckCircle }> = {
   PASSED: { tone: 'ok', Icon: CheckCircle },
@@ -277,6 +277,48 @@ export function Browser({ ds }: { ds: Dataset }) {
   );
 }
 
+function SimulationAuthorization({ candidate, receipt, status, busy }: {
+  candidate: NonNullable<NonNullable<ReturnType<typeof useStore>['importReport']>['candidate']>;
+  receipt: NonNullable<ReturnType<typeof useStore>['importReport']>['simulation_receipt'];
+  status: NonNullable<ReturnType<typeof useStore>['importReport']>['authorization_status'];
+  busy: boolean;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [attested, setAttested] = useState(false);
+  const expired = status === 'EXPIRED' || status === 'REVOKED';
+  return <>
+    {status === 'AUTHORIZED' && receipt ? <Notice tone="ok">
+      Lokální oprávnění platí do {new Date(receipt.expires_at).toLocaleString('cs-CZ')}.
+      {' '}<button type="button" className="btn" disabled={busy} onClick={() => void changeLocalSimulation(true)}>Odebrat lokální oprávnění</button>
+    </Notice> : <Notice tone="warn">
+      {expired ? 'Lokální oprávnění vypršelo nebo bylo odebráno. Pro nový souhlas nahrajte ZIP znovu.' :
+        'Hybridní dataset čeká na výslovný souhlas místního rozhodovatele.'}
+      {!expired && <> <button type="button" className="btn" disabled={busy} onClick={() => { setAttested(false); dialog.current?.showModal(); }}>
+        Povolit lokální zpracování
+      </button></>}
+    </Notice>}
+    <dialog ref={dialog} aria-labelledby="local-simulation-title" onClose={() => setAttested(false)}>
+      <h2 id="local-simulation-title">Povolit lokální zpracování</h2>
+      <Dl items={[
+        ['Název', candidate.name], ['Druh dat', candidate.data_kind], ['ID datasetu', candidate.dataset_id],
+        ['Revize', candidate.revision], ['Ověřený otisk', <span className="mono wrap">{candidate.fingerprint}</span>],
+        ['Účel a rozsah', 'Lokální výzkumná simulace tohoto datasetu na tomto počítači po dobu 24 hodin'],
+      ]} />
+      <p>Souhlasy agentů jsou simulované. Institucionální schválení, zpracování externím poskytovatelem a chráněné zveřejnění vyžadují vlastní oprávnění.</p>
+      <label className="check"><input type="checkbox" checked={attested} onChange={event => setAttested(event.target.checked)} />
+        Potvrzuji, že mám oprávnění k této lokální výzkumné simulaci a povoluji ji.
+      </label>
+      <div className="actions">
+        <button type="button" className="btn" onClick={() => dialog.current?.close()}>Zrušit</button>
+        <button type="button" className="btn primary" disabled={!attested || busy} onClick={() => {
+          dialog.current?.close();
+          void changeLocalSimulation();
+        }}>Potvrdit lokální oprávnění</button>
+      </div>
+    </dialog>
+  </>;
+}
+
 export function ImportScreen() {
   const s = useStore();
   const [scenario, setScenario] = useState('valid');
@@ -369,9 +411,13 @@ export function ImportScreen() {
           <div id="import-outcome">
             <Notice tone={rep.status === 'REJECTED' ? 'danger' : rep.status === 'ACCEPTED' ? 'ok' : 'info'}>
               <strong>{label('importStatus', rep.status)}.</strong>{' '}
-              {rep.status === 'REJECTED' ? tx.rejected(ds ? tx.previousStaysActive(ds.name, ds.revision) : tx.noneActive) : rep.status === 'ACCEPTED' ? tx.accepted : tx.inProgress}
+              {rep.status === 'REJECTED' ? tx.rejected(ds ? tx.previousStaysActive(ds.name, ds.revision) : tx.noneActive)
+                : rep.candidate && !rep.local_simulation_allowed ? (ds ? tx.previousStaysActive(ds.name, ds.revision) : tx.noneActive)
+                : rep.status === 'ACCEPTED' ? tx.accepted : tx.inProgress}
             </Notice>
           </div>
+          {rep.candidate && (!rep.local_simulation_allowed || rep.simulation_receipt) && <SimulationAuthorization
+            key={rep.import_id} candidate={rep.candidate} receipt={rep.simulation_receipt} status={rep.authorization_status} busy={busy} />}
           <ol className="gates">
             {rep.gates.map(g => {
               const { tone, Icon } = GATE_UI[g.state];
