@@ -116,10 +116,12 @@ export const result = {
 
   export: {
     title: 'Export',
-    incomplete: 'Neúplný nebo neplatný výstup',
+    incomplete: 'DEMO DRAFT — neúplný nebo neplatný výstup',
     download: 'Stáhnout',
-    help: 'Soubory vytváří systém. Jsou to výstupy běhu, ne vstupní dataset.',
+    help: 'Soubory vytváří systém ze skutečného snapshotu výsledku (filtry rozvrhu export nemění). Jsou to výstupy běhu, ne vstupní dataset.',
   },
+  openInTimetable: 'Otevřít v samostatném Rozvrhu',
+  openAssistant: 'Asistent rozvrhu (MOCK)',
 
   dev: { verdict: 'Verdikt', runStatus: 'Stav běhu', solverStatus: 'Stav solveru', mode: 'Režim' },
 };

@@ -1,21 +1,28 @@
-// Screen C: scheduling monitor (spec §5). Shows only the state and events from the backend.
-import { ArrowRight, ChatsCircle, CheckCircle, ClockCountdown, FlagCheckered, Flask, Hourglass, ListChecks, MagnifyingGlass, Pause, Play, Scales, Stop, StopCircle, UserFocus, XCircle } from '@phosphor-icons/react';
+// Screen C: scheduling monitor (M02, M04, M09). Shows only the state and events from the backend/mock.
+import { ArrowDown, ArrowRight, ArrowsClockwise, ChatsCircle, CheckCircle, ClockCountdown, FlagCheckered, Flask, Hourglass, ListChecks, MagnifyingGlass, Pause, Play, Scales, Stop, StopCircle, UserFocus, WifiSlash, XCircle } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { caseRoute } from '../App';
-import { TERMINAL, type AgentStateCode, type ConflictCase, type Dataset, type RunEvent, type RunSnapshot, type RunStatus } from '../api/types';
+import { TERMINAL, type AgentStateCode, type ConflictCase, type Dataset, type Id, type RunEvent, type RunSnapshot, type RunStatus } from '../api/types';
+import { AgentGraph } from '../components/AgentGraph';
 import { Schedule } from '../components/Schedule';
 import { assignedCount } from '../components/scheduleModel';
 import { Badge, Dl, ICON, Notice, Panel, SourceBadge, val, type Tone } from '../components/ui';
 import { describe, fmtDuration, fmtTime, keys, kindOf, label, slotText, t, toneOf, type Kind } from '../i18n';
-import { errorText, leaveRun, newId, stopRun, useStore } from '../store';
+import { errorText, leaveRun, manualReconnect, newId, simulateDisconnect, stopRun, useStore } from '../store';
 
-// Every run status has its own icon; FINISHED stays neutral because a finished run is not necessarily a valid schedule.
 const STATUS_UI: Record<RunStatus, { tone: Tone; Icon: typeof Hourglass }> = {
-  STARTING: { tone: 'neutral', Icon: Hourglass }, RUNNING: { tone: 'neutral', Icon: Play }, VALIDATING: { tone: 'neutral', Icon: ListChecks },
-  WAITING_FOR_HUMAN: { tone: 'warn', Icon: UserFocus }, PAUSED: { tone: 'warn', Icon: Pause }, STOPPING: { tone: 'warn', Icon: Stop },
-  STOPPED: { tone: 'warn', Icon: StopCircle }, FINISHED: { tone: 'neutral', Icon: FlagCheckered }, FAILED: { tone: 'danger', Icon: XCircle },
+  STARTING: { tone: 'neutral', Icon: Hourglass },
+  RUNNING: { tone: 'neutral', Icon: Play },
+  VALIDATING: { tone: 'neutral', Icon: ListChecks },
+  WAITING_FOR_HUMAN: { tone: 'warn', Icon: UserFocus },
+  PAUSED: { tone: 'warn', Icon: Pause },
+  STOPPING: { tone: 'warn', Icon: Stop },
+  STOPPED: { tone: 'warn', Icon: StopCircle },
+  FINISHED: { tone: 'neutral', Icon: FlagCheckered },
+  FAILED: { tone: 'danger', Icon: XCircle },
+  TIMEOUT: { tone: 'warn', Icon: ClockCountdown },
 };
-const END_TONE = { FINISHED: 'info', STOPPED: 'warn', FAILED: 'danger' } as const;
+const END_TONE = { FINISHED: 'info', STOPPED: 'warn', FAILED: 'danger', TIMEOUT: 'warn' } as const;
 const AGENT_ICON: Record<AgentStateCode, typeof Hourglass> = {
   IDLE: Hourglass, LOCAL_SEARCH: MagnifyingGlass, NEGOTIATING: ChatsCircle, WAITING_REPLY: ClockCountdown, ARBITRATION: Scales, DONE: CheckCircle, ERROR: XCircle,
 };
@@ -30,60 +37,138 @@ function Elapsed({ run }: { run: RunSnapshot }) {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [done]);
-  return <span className="mono">{fmtDuration((run.finished_at ? Date.parse(run.finished_at) : now) - Date.parse(run.started_at))}</span>;
+  const startMs = Date.parse(run.started_at);
+  const endMs = run.finished_at ? Date.parse(run.finished_at) : now;
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return <span className="na">{t.common.unavailable}</span>;
+  return <span className="mono">{fmtDuration(endMs - startMs)}</span>;
 }
 
 function Agents({ run, ds, events }: { run: RunSnapshot; ds: Dataset; events: RunEvent[] }) {
   const txt = t.monitor.agents;
+
+  // Memoized O(A + E + T) pre-indexing replaces nested per-agent linear scans on every RAF tick (M04/M09).
+  const indexed = useMemo(() => {
+    const infoById = new Map(ds.agents.map(a => [a.agent_id, a]));
+    const groupById = new Map(ds.groups.map(g => [g.group_id, g]));
+    const compsByAgent = new Map<Id, Dataset['components']>();
+    const compOwner = new Map<Id, Id>();
+    for (const c of ds.components) {
+      compOwner.set(c.component_id, c.owner_agent_id);
+      const list = compsByAgent.get(c.owner_agent_id);
+      if (list) list.push(c);
+      else compsByAgent.set(c.owner_agent_id, [c]);
+    }
+    const ownedCountByAgent = new Map<Id, number>();
+    const eventOwner = new Map<Id, Id>();
+    for (const ev of ds.events) {
+      const owner = compOwner.get(ev.component_id);
+      if (owner) {
+        eventOwner.set(ev.event_id, owner);
+        ownedCountByAgent.set(owner, (ownedCountByAgent.get(owner) ?? 0) + 1);
+      }
+    }
+    const openConflictsByAgent = new Map<Id, number>();
+    for (const c of run.conflicts) {
+      if (c.status === 'RESOLVED') continue;
+      const hitAgents = new Set<Id>();
+      for (const evId of c.event_ids) {
+        const owner = eventOwner.get(evId);
+        if (owner) hitAgents.add(owner);
+      }
+      hitAgents.forEach(aid => openConflictsByAgent.set(aid, (openConflictsByAgent.get(aid) ?? 0) + 1));
+    }
+    const closedOffers = new Set<string>();
+    const actsByAgent = new Map<Id, RunEvent[]>();
+    const lastSolverByAgent = new Map<Id, string>();
+    for (const e of events) {
+      if ((e.type === 'OFFER_REJECTED' || e.type === 'OFFER_ACCEPTED') && e.payload?.offer_id) {
+        closedOffers.add(String(e.payload.offer_id));
+      }
+      if (e.actor_id && e.type !== 'AGENT_STATE') {
+        const list = actsByAgent.get(e.actor_id);
+        if (list) list.push(e);
+        else actsByAgent.set(e.actor_id, [e]);
+      }
+      if (e.type === 'SOLVER_RESULT' && e.actor_id && e.payload?.solver_status) {
+        lastSolverByAgent.set(e.actor_id, String(e.payload.solver_status));
+      }
+    }
+    const openOffersByAgent = new Map<Id, RunEvent[]>();
+    for (const e of events) {
+      if ((e.type === 'OFFER_MADE' || e.type === 'COUNTER_OFFER') && !closedOffers.has(String(e.payload?.offer_id))) {
+        const participants = new Set<Id>();
+        if (e.actor_id) participants.add(e.actor_id);
+        if (typeof e.payload?.to_agent_id === 'string') participants.add(e.payload.to_agent_id);
+        participants.forEach(pid => {
+          const list = openOffersByAgent.get(pid);
+          if (list) list.push(e);
+          else openOffersByAgent.set(pid, [e]);
+        });
+      }
+    }
+    return { infoById, groupById, compsByAgent, ownedCountByAgent, openConflictsByAgent, actsByAgent, openOffersByAgent, lastSolverByAgent };
+  }, [ds, run.conflicts, events]);
+
   if (!run.agents.length) return <p className="empty">{txt.empty}</p>;
-  const open = run.conflicts.filter(c => c.status !== 'RESOLVED');
-  const closed = new Set(events.filter(e => e.type === 'OFFER_REJECTED' || e.type === 'OFFER_ACCEPTED').map(e => e.payload.offer_id));
+
   return (
-    <ul className="rows">
-      {run.agents.map(st => {
-        const info = ds.agents.find(x => x.agent_id === st.agent_id);
-        const comps = ds.components.filter(c => c.owner_agent_id === st.agent_id);
-        const owned = ds.events.filter(e => comps.some(c => c.component_id === e.component_id)).map(e => e.event_id);
-        const acts = events.filter(e => e.actor_id === st.agent_id && e.type !== 'AGENT_STATE');
-        const last = acts[acts.length - 1];
-        const offers = events.filter(e => (e.type === 'OFFER_MADE' || e.type === 'COUNTER_OFFER') && !closed.has(e.payload.offer_id) && (e.actor_id === st.agent_id || e.payload.to_agent_id === st.agent_id));
-        const I = AGENT_ICON[st.state] ?? Hourglass;
-        return (
-          <li key={st.agent_id}>
-            <details>
-              <summary>
-                <span className="mono">{st.agent_id}</span>
-                <Badge tone={st.state === 'ERROR' ? 'danger' : st.state === 'DONE' ? 'ok' : 'neutral'} icon={<I {...ICON} />}>{label('agentState', st.state)}</Badge>
-                <span className="block">{info?.topic}{info?.role === 'arbiter' ? ` ${txt.arbiterNote}` : ''}</span>
-                {st.action && <span className="block muted">{st.action}</span>}
-                {info?.role !== 'arbiter' && (
-                  <span className="block muted num">{txt.ownedEvents(owned.length, open.filter(c => c.event_ids.some(id => owned.includes(id))).length)}</span>
-                )}
-              </summary>
-              <Dl
-                items={[
-                  [txt.representsGroup, info?.group_id ? ds.groups.find(g => g.group_id === info.group_id)?.name ?? info.group_id : txt.noGroup],
-                  [txt.modelOrPolicy, val(st.policy)],
-                  [txt.lastResult, last ? <>{describe(last, ds).text}: {describe(last, ds).result} <SourceBadge source={last.decision_source} /></> : txt.noResultYet],
-                  [txt.components, comps.length ? comps.map(c => (c.activity ? `${c.name} (${c.activity})` : c.name)).join(', ') : txt.noComponents],
-                  [txt.currentOffers, offers.length ? offers.map(e => txt.offer(e.payload.offer_id, e.actor_id, e.payload.to_agent_id)).join('; ') : txt.noOpenOffers],
-                ]}
-              />
-              <h3>{txt.history}</h3>
-              <ol className="plain small">
-                {acts.map(e => <li key={e.seq}><span className="mono">{fmtTime(e.timestamp)}</span> {describe(e, ds).text}: {describe(e, ds).result}{e.decision_source && <> <SourceBadge source={e.decision_source} /></>}</li>)}
-              </ol>
-            </details>
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <AgentGraph ds={ds} run={run} events={events} />
+      <ul className="rows">
+        {run.agents.map(st => {
+          const info = indexed.infoById.get(st.agent_id);
+          const comps = indexed.compsByAgent.get(st.agent_id) ?? [];
+          const ownedCount = indexed.ownedCountByAgent.get(st.agent_id) ?? 0;
+          const conflictCount = indexed.openConflictsByAgent.get(st.agent_id) ?? 0;
+          const acts = indexed.actsByAgent.get(st.agent_id) ?? [];
+          const last = acts[acts.length - 1];
+          const offers = indexed.openOffersByAgent.get(st.agent_id) ?? [];
+          const lastSolver = indexed.lastSolverByAgent.get(st.agent_id) ?? null;
+          const I = AGENT_ICON[st.state] ?? Hourglass;
+          return (
+            <li key={st.agent_id}>
+              <details>
+                <summary>
+                  <span className="mono">{st.agent_id}</span>
+                  <Badge tone={st.state === 'ERROR' ? 'danger' : st.state === 'DONE' ? 'ok' : 'neutral'} icon={<I {...ICON} />}>{label('agentState', st.state)}</Badge>
+                  <span className="block">{info?.topic}{info?.role === 'arbiter' ? ` ${txt.arbiterNote}` : ''}</span>
+                  {st.action && <span className="block muted">{st.action}</span>}
+                  {info?.role !== 'arbiter' && (
+                    <span className="block muted num">{txt.ownedEvents(ownedCount, conflictCount)}</span>
+                  )}
+                </summary>
+                <Dl
+                  items={[
+                    [txt.representsGroup, info?.group_id ? indexed.groupById.get(info.group_id)?.name ?? info.group_id : txt.noGroup],
+                    [txt.modelOrPolicy, val(st.policy)],
+                    ['Lokální solver', lastSolver ? label('solverStatus', lastSolver) : val(null)],
+                    ['LLM tokeny / model', val(null)],
+                    [txt.lastResult, last ? <>{describe(last, ds).text}: {describe(last, ds).result} <SourceBadge source={last.decision_source} /></> : txt.noResultYet],
+                    [txt.components, comps.length ? comps.map(c => (c.activity ? `${c.name} (${c.activity})` : c.name)).join(', ') : txt.noComponents],
+                    [txt.currentOffers, offers.length ? offers.map(e => txt.offer(e.payload.offer_id, e.actor_id, e.payload.to_agent_id)).join('; ') : txt.noOpenOffers],
+                  ]}
+                />
+                <h3>{txt.history}</h3>
+                <ol className="plain small">
+                  {acts.slice(-50).map(e => (
+                    <li key={e.seq}>
+                      <span className="mono">{fmtTime(e.timestamp)}</span> {describe(e, ds).text}: {describe(e, ds).result}
+                      {e.decision_source && <> <SourceBadge source={e.decision_source} /></>}
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }
 
 function Conflicts({ run, ds }: { run: RunSnapshot; ds: Dataset }) {
   const txt = t.monitor.conflicts;
-  const over = TERMINAL.includes(run.status); // a finished run takes no more decisions
+  const over = TERMINAL.includes(run.status);
   if (!run.conflicts.length) return <p className="empty">{txt.empty}</p>;
   const order = [...run.conflicts].sort((a, b) => Number(b.status === 'WAITING_FOR_HUMAN') - Number(a.status === 'WAITING_FOR_HUMAN') || Number(a.status === 'RESOLVED') - Number(b.status === 'RESOLVED'));
   return (
@@ -91,21 +176,21 @@ function Conflicts({ run, ds }: { run: RunSnapshot; ds: Dataset }) {
       {order.map(c => {
         const decide = c.status === 'WAITING_FOR_HUMAN' && !over;
         return (
-        <li key={c.case_id} className="case">
-          <p>
-            <span className="mono">{c.case_id}</span>{' '}
-            <Badge tone={CASE_TONE[c.status]} icon={c.status === 'WAITING_FOR_HUMAN' ? <UserFocus {...ICON} /> : undefined}>{label('caseStatus', c.status)}</Badge>
-          </p>
-          <p>{txt.caseRule(label('caseType', c.type), <span className="mono">{c.rule}</span>)}</p>
-          <ul className="plain small">
-            {c.event_ids.map(id => <li key={id}><span className="mono">{id}</span> {run.board[id] ? slotText(run.board[id], ds) : txt.unassigned}</li>)}
-          </ul>
-          {c.attempts && <p className="small num">{txt.attempts(c.attempts.used, c.attempts.limit)}</p>}
-          {c.last_failure && <p className="small muted">{txt.lastFailure(c.last_failure)}</p>}
-          <a className={`btn ${decide ? 'primary' : ''}`} href={`#/${caseRoute(c.case_id)}`} aria-label={`${decide ? txt.decide : txt.caseDetail} ${c.case_id}`}>
-            {decide ? txt.decide : txt.caseDetail} <ArrowRight size={16} aria-hidden />
-          </a>
-        </li>
+          <li key={c.case_id} className="case">
+            <p>
+              <span className="mono">{c.case_id}</span>{' '}
+              <Badge tone={CASE_TONE[c.status]} icon={c.status === 'WAITING_FOR_HUMAN' ? <UserFocus {...ICON} /> : undefined}>{label('caseStatus', c.status)}</Badge>
+            </p>
+            <p>{txt.caseRule(label('caseType', c.type), <span className="mono">{c.rule}</span>)}</p>
+            <ul className="plain small">
+              {c.event_ids.map(id => <li key={id}><span className="mono">{id}</span> {run.board[id] ? slotText(run.board[id], ds) : txt.unassigned}</li>)}
+            </ul>
+            {c.attempts && <p className="small num">{txt.attempts(c.attempts.used, c.attempts.limit)}</p>}
+            {c.last_failure && <p className="small muted">{txt.lastFailure(c.last_failure)}</p>}
+            <a className={`btn ${decide ? 'primary' : ''}`} href={`#/${caseRoute(c.case_id)}`} aria-label={`${decide ? txt.decide : txt.caseDetail} ${c.case_id}`}>
+              {decide ? txt.decide : txt.caseDetail} <ArrowRight size={16} aria-hidden />
+            </a>
+          </li>
         );
       })}
     </ul>
@@ -113,25 +198,88 @@ function Conflicts({ run, ds }: { run: RunSnapshot; ds: Dataset }) {
 }
 
 const PAGE = 150;
-function Timeline({ events, ds }: { events: RunEvent[]; ds: Dataset }) {
+export function Timeline({ events, ds }: { events: RunEvent[]; ds: Dataset }) {
   const [actor, setActor] = useState('');
   const [kind, setKind] = useState('main');
   const [cs, setCs] = useState('');
   const [tone, setTone] = useState('');
+  const [iter, setIter] = useState('');
+  const [q, setQ] = useState('');
   const [auto, setAuto] = useState(true);
+  const [atBottom, setAtBottom] = useState(true);
   const [limit, setLimit] = useState(PAGE);
   const box = useRef<HTMLOListElement>(null);
   const txt = t.monitor.timeline;
+
   const actors = useMemo(() => [...new Set(events.map(e => e.actor_id).filter(Boolean))] as string[], [events]);
   const cases = useMemo(() => [...new Set(events.map(e => e.case_id).filter(Boolean))] as string[], [events]);
-  const shown = events.filter(e => {
-    const k = kindOf(e);
-    return (!actor || e.actor_id === actor) && (kind === 'all' || (kind === 'main' ? k !== 'agent' : k === kind)) && (!cs || e.case_id === cs) && (!tone || toneOf(e) === tone);
-  });
-  const page = shown.slice(-limit);
+  const iterations = useMemo(() => {
+    const set = new Set<number>();
+    let hasMissing = false;
+    for (const e of events) {
+      if (typeof e.iteration === 'number') set.add(e.iteration);
+      else hasMissing = true;
+    }
+    return { values: [...set].sort((a, b) => a - b), hasMissing };
+  }, [events]);
+
+  const needle = q.trim().toLocaleLowerCase(t.common.lang);
+  const shown = useMemo(() => {
+    return events.filter(e => {
+      const k = kindOf(e);
+      if (actor && e.actor_id !== actor) return false;
+      if (kind !== 'all' && (kind === 'main' ? k === 'agent' : k !== kind)) return false;
+      if (cs && e.case_id !== cs) return false;
+      if (tone && toneOf(e) !== tone) return false;
+      if (iter === '__none__' && e.iteration != null) return false;
+      if (iter && iter !== '__none__' && String(e.iteration ?? '') !== iter) return false;
+      if (needle) {
+        const d = describe(e, ds);
+        const hay = `${e.type} ${e.seq} ${e.actor_id ?? ''} ${e.case_id ?? ''} ${d.text} ${d.result}`.toLocaleLowerCase(t.common.lang);
+        if (!hay.includes(needle)) return false;
+      }
+      return true;
+    });
+  }, [events, actor, kind, cs, tone, iter, needle, ds]);
+
+  // Reset pagination when filters change.
   useEffect(() => {
-    if (auto && box.current) box.current.scrollTop = box.current.scrollHeight;
-  }, [auto, page[page.length - 1]?.seq]); // the newest event, not the count: a full page keeps its length
+    setLimit(PAGE);
+  }, [actor, kind, cs, tone, iter, needle]);
+
+  const page = shown.slice(-limit);
+  const newestSeq = page[page.length - 1]?.seq;
+
+  // M09.1: Only auto-scroll if auto is enabled AND the user is currently following the bottom!
+  useEffect(() => {
+    if (auto && atBottom && box.current) {
+      box.current.scrollTop = box.current.scrollHeight;
+    }
+  }, [auto, atBottom, newestSeq]);
+
+  const handleScroll = () => {
+    const el = box.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 24;
+    if (nearBottom !== atBottom) setAtBottom(nearBottom);
+  };
+
+  const jumpToBottom = () => {
+    if (box.current) {
+      box.current.scrollTop = box.current.scrollHeight;
+    }
+    setAtBottom(true);
+  };
+
+  const hasFilters = !!actor || kind !== 'main' || !!cs || !!tone || !!iter || !!needle;
+  const resetFilters = () => {
+    setActor('');
+    setKind('main');
+    setCs('');
+    setTone('');
+    setIter('');
+    setQ('');
+  };
 
   return (
     <>
@@ -168,17 +316,50 @@ function Timeline({ events, ds }: { events: RunEvent[]; ds: Dataset }) {
             <option value="info">{txt.tones.info}</option>
           </select>
         </div>
-        <label className="check">
-          <input type="checkbox" checked={auto} onChange={e => setAuto(e.target.checked)} /> {txt.autoScroll}
-        </label>
+        <div className="field">
+          <label htmlFor="tl-iter">{txt.iteration}</label>
+          <select id="tl-iter" value={iter} onChange={e => setIter(e.target.value)}>
+            <option value="">{txt.allIterations}</option>
+            {iterations.values.map(n => <option key={n} value={String(n)}>Iterace {n}</option>)}
+            {iterations.hasMissing && <option value="__none__">{txt.iterationMissing}</option>}
+          </select>
+        </div>
+        <div className="field grow">
+          <label htmlFor="tl-q">{txt.search}</label>
+          <input id="tl-q" type="search" value={q} onChange={e => setQ(e.target.value)} autoComplete="off" spellCheck={false} />
+        </div>
       </div>
+
+      <div className="toolbar">
+        <label className="check">
+          <input type="checkbox" checked={auto} onChange={e => { setAuto(e.target.checked); if (e.target.checked) jumpToBottom(); }} /> {txt.autoScroll}
+        </label>
+        {auto && !atBottom && (
+          <button type="button" className="btn" onClick={jumpToBottom}>
+            <ArrowDown size={14} aria-hidden /> {txt.returnToBottom}
+          </button>
+        )}
+        {hasFilters && (
+          <button type="button" className="btn" onClick={resetFilters}>
+            {txt.resetFilters}
+          </button>
+        )}
+        <span className="toolbar-stat small muted">
+          Zobrazeno {page.length} / {shown.length} (celkem {events.length})
+        </span>
+      </div>
+
+      {auto && !atBottom && <p className="help" role="status">{txt.autoScrollPaused}</p>}
+
       {shown.length > page.length && (
-        <button type="button" className="btn" onClick={() => { if (shown.length - page.length <= PAGE) box.current?.focus({ preventScroll: true }); setLimit(limit + PAGE); }}>{txt.showOlder(shown.length - page.length)}</button>
+        <button type="button" className="btn" onClick={() => { if (shown.length - page.length <= PAGE) box.current?.focus({ preventScroll: true }); setLimit(limit + PAGE); }}>
+          {txt.showOlder(shown.length - page.length)}
+        </button>
       )}
       {page.length === 0 ? (
         <p className="empty">{events.length ? txt.noMatch : txt.noEvents}</p>
       ) : (
-        <ol className="timeline" ref={box} tabIndex={0} aria-label={txt.label}>
+        <ol className="timeline" ref={box} tabIndex={0} aria-label={txt.label} onScroll={handleScroll}>
           {page.map(e => {
             const d = describe(e, ds);
             return (
@@ -190,11 +371,13 @@ function Timeline({ events, ds }: { events: RunEvent[]; ds: Dataset }) {
                     <span className="tl-text">{d.text}</span>
                     {d.result && <Badge tone={toneOf(e)}>{d.result}</Badge>}
                     {e.decision_source && <SourceBadge source={e.decision_source} />}
+                    {e.iteration != null && <Badge tone="neutral">iter {e.iteration}</Badge>}
                     {e.case_id && <span className="mono muted">{e.case_id}</span>}
                     <span className="mono muted">{txt.revision(e.board_revision)}</span>
                   </summary>
                   <p className="small">
                     {txt.eventMeta(<span className="mono">{e.type}</span>, <span className="mono">{e.seq}</span>, <SourceBadge source={e.decision_source} />)}
+                    {e.iteration == null && <> · iterace: <span className="na">{t.common.unavailable}</span></>}
                     {e.case_id && <> <a href={`#/${caseRoute(e.case_id)}`}>{txt.openCase(e.case_id)}</a></>}
                   </p>
                 </details>
@@ -209,7 +392,7 @@ function Timeline({ events, ds }: { events: RunEvent[]; ds: Dataset }) {
 
 const TABS: [string, string][] = [['schedule', t.monitor.tabs.schedule], ['agents', t.monitor.tabs.agents], ['conflicts', t.monitor.tabs.conflicts], ['timeline', t.monitor.tabs.timeline]];
 
-let lastTab = 'schedule'; // the phone tab survives a visit to a case detail
+let lastTab = 'schedule';
 
 export function MonitorScreen() {
   const s = useStore();
@@ -217,7 +400,7 @@ export function MonitorScreen() {
   const ds = s.runDataset!;
   const [tab, setTab] = useState(lastTab);
   const [confirmStop, setConfirmStop] = useState(false);
-  const [stopSent, setStopSent] = useState(false); // stop was requested; the status itself changes only when the backend says so
+  const [stopSent, setStopSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const stopId = useRef(newId('cmd'));
   const stopRef = useRef<HTMLButtonElement>(null);
@@ -232,7 +415,6 @@ export function MonitorScreen() {
   const canStop = !!s.caps?.commands.stop && !terminal && !stopPending && s.connection === 'online';
   const { tone, Icon } = STATUS_UI[run.status] ?? { tone: 'neutral' as Tone, Icon: Hourglass };
 
-  // Focus follows the stop dialogue: to the safe choice when it opens, back to the stop control when it closes.
   const asked = useRef(false);
   useEffect(() => {
     if (confirmStop) keepRef.current?.focus();
@@ -242,13 +424,13 @@ export function MonitorScreen() {
 
   const stop = async () => {
     setConfirmStop(false);
-    if (!canStop) return; // the connection can drop while the confirmation is open
+    if (!canStop) return;
     setError(null);
     setStopSent(true);
     try {
       if (!(await stopRun(stopId.current)).accepted) throw new Error(t.monitor.run.stopRefused);
     } catch (e) {
-      setError(errorText(e)); // the request_id is kept, a retry is idempotent
+      setError(errorText(e));
       setStopSent(false);
     }
   };
@@ -270,7 +452,7 @@ export function MonitorScreen() {
         <div className="actions" ref={actionsRef} tabIndex={-1} onKeyDown={e => e.key === 'Escape' && setConfirmStop(false)}>
           {terminal ? (
             <>
-              <a className="btn primary" href="#/result">{t.monitor.run.showResult} <ArrowRight size={16} aria-hidden /></a>
+              <a className="btn primary" href={`#/result/${encodeURIComponent(run.run_id)}`}>{t.monitor.run.showResult} <ArrowRight size={16} aria-hidden /></a>
               <button type="button" className="btn" onClick={() => leaveRun()}>{t.monitor.run.newConfig}</button>
             </>
           ) : confirmStop ? (
@@ -284,8 +466,13 @@ export function MonitorScreen() {
               <button type="button" className="btn danger" ref={stopRef} disabled={!canStop} aria-describedby="stop-why" onClick={() => setConfirmStop(true)}>
                 <Stop size={16} weight="fill" aria-hidden /> {t.monitor.run.stop}
               </button>
+              {run.mock && s.connection === 'online' && (
+                <button type="button" className="btn" onClick={() => simulateDisconnect()}>
+                  <WifiSlash size={16} aria-hidden /> {t.monitor.run.simulateDisconnect}
+                </button>
+              )}
               <span id="stop-why" className="help" role="status">
-                {!s.caps?.commands.stop ? t.monitor.run.stopUnsupported : s.connection === 'stale' ? t.monitor.run.stopOffline : stopPending ? t.monitor.run.stopPending : ''}
+                {!s.caps?.commands.stop ? t.monitor.run.stopUnsupported : s.connection !== 'online' ? t.monitor.run.stopOffline : stopPending ? t.monitor.run.stopPending : ''}
                 {!s.caps?.commands.pause && ` ${t.monitor.run.pauseUnsupported}`}
               </span>
             </>
@@ -296,8 +483,24 @@ export function MonitorScreen() {
       <div aria-live="polite">
         {working && <div className="indeterminate" role="progressbar" aria-label={t.monitor.notices.working} />}
         {run.status === 'WAITING_FOR_HUMAN' && <Notice tone="warn">{t.monitor.notices.waitingForHuman}</Notice>}
-        {(run.status === 'FINISHED' || run.status === 'STOPPED' || run.status === 'FAILED') && <Notice tone={END_TONE[run.status]}>{t.monitor.notices.ended[run.status]}</Notice>}
-        {s.connection === 'stale' && <Notice tone="danger">{t.monitor.notices.stale}</Notice>}
+        {(run.status === 'FINISHED' || run.status === 'STOPPED' || run.status === 'FAILED' || run.status === 'TIMEOUT') && (
+          <Notice tone={END_TONE[run.status]}>{t.monitor.notices.ended[run.status]}</Notice>
+        )}
+        {s.connection === 'reconnecting' && (
+          <Notice tone="warn">
+            {t.monitor.notices.reconnecting(s.reconnectAttempt, s.reconnectMax)}
+          </Notice>
+        )}
+        {s.connection === 'stale' && (
+          <Notice tone="danger">
+            <p>{s.reconnectError ?? t.monitor.notices.stale}</p>
+            <p className="notice-action">
+              <button type="button" className="btn" onClick={() => void manualReconnect()}>
+                <ArrowsClockwise size={16} aria-hidden /> {t.app.reconnectAction}
+              </button>
+            </p>
+          </Notice>
+        )}
         {error && <Notice tone="danger">{error}</Notice>}
       </div>
 
@@ -325,7 +528,7 @@ export function MonitorScreen() {
       <div className="monitor" data-tab={tab}>
         <Panel title={t.monitor.panels.agents} className="p-agents"><Agents run={run} ds={ds} events={s.events} /></Panel>
         <Panel title={t.monitor.panels.schedule(run.board_revision)} className="p-schedule">
-          <Schedule ds={ds} board={run.board} proposals={run.proposals} reference={run.reference} conflicts={run.conflicts} caseHref={id => `#/${caseRoute(id)}`} />
+          <Schedule key={run.run_id} ds={ds} board={run.board} proposals={run.proposals} reference={run.reference} conflicts={run.conflicts} caseHref={id => `#/${caseRoute(id)}`} />
         </Panel>
         <Panel title={t.monitor.panels.conflicts} className="p-conflicts"><Conflicts run={run} ds={ds} /></Panel>
         <Panel

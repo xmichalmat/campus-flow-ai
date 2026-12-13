@@ -1,8 +1,33 @@
 // Czech text of the shared weekly schedule component.
 export const schedule = {
-  views: { all: 'Celý rozvrh', group: 'Skupina', agent: 'Agent', teacher: 'Učitel', room: 'Místnost' },
+  views: {
+    all: 'Celý rozvrh',
+    group: 'Skupina',
+    student: 'Student',
+    agent: 'Agent',
+    teacher: 'Učitel',
+    room: 'Místnost',
+    building: 'Budova',
+    course: 'Předmět',
+  },
   viewLabel: 'Pohled',
-  searchLabel: 'Hledat komponentu nebo sekci',
+  studentUnavailable: 'Pohled Student je neaktivní: aktuální dataset neobsahuje individuální vazby student → sekce.',
+  secondaryFilters: {
+    building: 'Filtr: budova',
+    teacher: 'Filtr: učitel',
+    agent: 'Filtr: agent',
+    allOption: 'Vše',
+    conflictsOnly: 'Pouze konflikty',
+    movedOnly: 'Pouze přesunuté',
+  },
+  resetFilters: 'Resetovat filtry',
+  shownCount: (shown: number, total: number) => `Zobrazeno ${shown} z ${total} přiřazených položek`,
+  compactNotice: (count: number, threshold: number) =>
+    `V pohledu je ${count} položek (nad prahem ${threshold}). Je zapnut kompaktní režim se seskupením po buňkách; žádná data nejsou skryta natrvalo.`,
+  compactToggleCompact: 'Kompaktní režim',
+  compactToggleFull: 'Zobrazit všechny karty',
+  compactCellSummary: (count: number) => `${count} položek v bloku — rozbalit`,
+  searchLabel: 'Hledat (název, ID, kurz, místnost, budova, učitel, skupina, agent)',
   // Rendered as "<before> <count> <after>" with the count in bold.
   assignedBefore: 'Přiřazeno',
   assignedAfter: 'událostí',
@@ -53,5 +78,7 @@ export const schedule = {
     caseRule: (caseType: string, rule: string) => `${caseType}, pravidlo ${rule}`,
     violationDetail: (caseType: string, rule: string) => `Detail porušení: ${caseType}, pravidlo ${rule}`,
     createFeedback: 'Vytvořit připomínku k události',
+    proposeMove: 'Navrhnout přesun (MOCK)',
+    openAssistant: 'Otevřít asistenta k události',
   },
 };

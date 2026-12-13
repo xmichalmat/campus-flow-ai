@@ -34,6 +34,19 @@ export function CaseScreen({ caseId }: { caseId: string }) {
     if (reply) replyRef.current?.focus();
   }, [reply]);
 
+  // Reset local form & dossier state whenever caseId or run_id changes (M01.4).
+  useEffect(() => {
+    setDos(null);
+    setError(null);
+    setAction(null);
+    setAltId('');
+    setComment('');
+    setConfirmed(false);
+    setSending(false);
+    setReply(null);
+    requestId.current = newId('decision');
+  }, [run.run_id, caseId]);
+
   // The dossier is reloaded on every event of the case and whenever the run status or the board revision changes:
   // the offered actions depend on the run status, which can change after the last event of the case.
   const caseEvents = s.events.filter(e => e.case_id === caseId).length;
@@ -64,7 +77,7 @@ export function CaseScreen({ caseId }: { caseId: string }) {
   // The reply to the last request, read together with what the backend has done with that decision since.
   const sent = reply && dos.decisions.find(d => d.request_id === reply.request_id);
   const failed = sent?.state === 'REJECTED';
-  const stale = s.connection === 'stale';
+  const stale = s.connection !== 'online';
   const why = stale ? t.caseDetail.decision.blocked.offline
     : !act ? t.caseDetail.decision.blocked.noAction
     : act.needs_alternative && !chosenAlt ? t.caseDetail.decision.blocked.noAlternative
@@ -304,7 +317,11 @@ export function CaseScreen({ caseId }: { caseId: string }) {
                       type="button"
                       className="btn"
                       disabled={!TERMINAL.includes(run.status)}
-                      onClick={() => { leaveRun({ mode: run.config.mode, parent_run_id: run.run_id, parent_case_id: c.case_id }, ds); go('planning'); }}
+                      onClick={() => {
+                        const nextMode = run.config.mode === 'validate_existing' ? (ds.existing_schedule ? 'replan' : 'fresh') : run.config.mode;
+                        leaveRun({ mode: nextMode, parent_run_id: run.run_id, parent_case_id: c.case_id }, ds);
+                        go('planning');
+                      }}
                     >
                       {t.caseDetail.log.prepareLinkedRun} <ArrowRight size={16} aria-hidden />
                     </button>

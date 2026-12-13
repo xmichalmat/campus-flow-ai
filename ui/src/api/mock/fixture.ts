@@ -1,14 +1,23 @@
 // Synthetic sample dataset for the mock backend. It is not the reference fixture from §12 of the
 // data contract (not in the repo yet), only data of the same shape for UI development.
 // Names and texts are Czech sample content, the same way a real dataset would be.
-import type { Assignment, CaseDossier, ConflictCase, Dataset, Id, Issue, Validation, Violation } from '../types';
+import type { Assignment, CaseDossier, ConflictCase, Dataset, Id, Issue, RunEvent, Student, Validation, Violation } from '../types';
 
-export type ScenarioId = 'valid' | 'existing' | 'locked-conflict' | 'rejected';
+export type ScenarioId = 'valid' | 'existing' | 'locked-conflict' | 'rejected' | 'with-students';
 export const SCENARIO_LABELS: { id: ScenarioId; label: string }[] = [
   { id: 'valid', label: 'Validní dataset bez existujícího rozvrhu' },
   { id: 'existing', label: 'Validní dataset s existujícím rozvrhem a tvrdými zámky' },
   { id: 'locked-conflict', label: 'Existující rozvrh s konfliktními tvrdými zámky' },
   { id: 'rejected', label: 'Odmítnutý import (neznámé ID místnosti)' },
+  { id: 'with-students', label: 'Validní dataset + syntetická vazba studentů (demo pohled Student)' },
+];
+
+export const DEMO_RUN_SCENARIOS: { id: string; label: string; description: string }[] = [
+  { id: 'default', label: 'Výchozí scénář (eskalace 5/5 v multi-agent fresh)', description: 'Standardní ukázkový průběh: návrhy, konflikt, vyjednávání, arbitráž a lidská eskalace (nebo replan/centralized dle režimu).' },
+  { id: 'quick-valid', label: 'Úspěšný běh bez eskalace (DEMO)', description: 'Rychlý deterministický průběh vedoucí k platnému úplnému rozvrhu bez nutnosti lidského zásahu.' },
+  { id: 'disconnect-demo', label: 'Dočasný výpadek a reconnect streamu (DEMO)', description: 'Během plánování simuluje ztrátu spojení a následné automatické obnovení bez ztráty událostí.' },
+  { id: 'timeout-demo', label: 'Vyčerpání časového limitu — TIMEOUT (DEMO)', description: 'Simuluje vyčerpání časového rozpočtu před dokončením (neúplný výsledek, není důkaz neřešitelnosti).' },
+  { id: 'failed-demo', label: 'Chyba běhu — FAILED (DEMO)', description: 'Simuluje selhání běhu s částečně potvrzeným stavem (výsledek není platný).' },
 ];
 
 export const a = (event_id: Id, day: number, period_id: number, room_id: Id, locked?: boolean): Assignment =>
@@ -85,11 +94,19 @@ export function buildDataset(scenario: ScenarioId, snapshot_id: Id, manifest_has
     { group_id: 'G:2', name: '1. ročník Kybernetika', student_count: 36 },
     { group_id: 'G:3', name: '2. ročník Informatika', student_count: 29 },
   ];
+  const syntheticStudents: Student[] | undefined =
+    scenario === 'with-students'
+      ? [
+          { student_id: 'ST:01', name: 'Nováková Petra (demo)', group_id: 'G:1', section_ids: ['S:ALG-P', 'S:ALG-C1', 'S:MAT-P', 'S:MAT-C1'] },
+          { student_id: 'ST:02', name: 'Dvořák Lukáš (demo)', group_id: 'G:2', section_ids: ['S:ALG-P', 'S:MAT-P', 'S:MAT-C2', 'S:FYZ-P', 'S:FYZ-L'] },
+          { student_id: 'ST:03', name: 'Kučerová Eva (demo)', group_id: 'G:3', section_ids: ['S:DB-P', 'S:DB-L1'] },
+        ]
+      : undefined;
   const ds: Dataset = {
     snapshot_id,
-    name: 'Ukázkový dataset (syntetický)',
+    name: scenario === 'with-students' ? 'Ukázkový dataset se studenty (syntetický)' : 'Ukázkový dataset (syntetický)',
     dataset_id: 'cfai-demo-min',
-    revision: scenario === 'valid' ? 1 : scenario === 'existing' ? 2 : 3,
+    revision: scenario === 'valid' ? 1 : scenario === 'existing' ? 2 : scenario === 'with-students' ? 4 : 3,
     format_version: 'campusflowai/1.0',
     academic_period: '2026/2027 ZS',
     data_kind: 'synthetic',
@@ -124,6 +141,7 @@ export function buildDataset(scenario: ScenarioId, snapshot_id: Id, manifest_has
       { teacher_id: 'T:4', name: 'Mgr. Lánská' },
     ],
     groups,
+    ...(syntheticStudents ? { students: syntheticStudents } : {}),
     agents: [
       { agent_id: 'A:1', topic: 'Informatika, 1. ročník', group_id: 'G:1', role: 'planner' },
       { agent_id: 'A:2', topic: 'Kybernetika, 1. ročník', group_id: 'G:2', role: 'planner' },
@@ -139,7 +157,7 @@ export function buildDataset(scenario: ScenarioId, snapshot_id: Id, manifest_has
     components,
     sections: rows.map(([, section_id, component_id, name, enrolled, , , allowed_room_ids]) => ({ section_id, component_id, name, enrolled, allowed_room_ids })),
     events: rows.map(([event_id, section_id, component_id, , , teacher, group_ids]) => ({ event_id, section_id, component_id, teacher_ids: [teacher], group_ids })),
-    existing_schedule: scenario === 'valid' ? null : existing(scenario === 'locked-conflict'),
+    existing_schedule: scenario === 'valid' || scenario === 'with-students' ? null : existing(scenario === 'locked-conflict'),
     mock: true,
   };
   ds.counts = {
@@ -274,4 +292,130 @@ export function labDossier(run_id: Id, c: ConflictCase, board_revision: number):
     ],
     decisions: [],
   };
+}
+
+// Synthetic load/stress dataset & timeline generator for M04.5 performance verification (>=2000 events, >=30 agents, >=5000 timeline events).
+export function buildStressDataset(eventCount = 2000, agentCount = 30): { dataset: Dataset; board: Record<Id, Assignment> } {
+  const days = [0, 1, 2, 3, 4, 5];
+  const periods = [
+    { period_id: 10, start_minute: 480, end_minute: 570 },
+    { period_id: 20, start_minute: 585, end_minute: 675 },
+    { period_id: 30, start_minute: 690, end_minute: 780 },
+    { period_id: 40, start_minute: 795, end_minute: 885 },
+    { period_id: 50, start_minute: 900, end_minute: 990 },
+    { period_id: 60, start_minute: 1005, end_minute: 1095 },
+  ];
+  const buildings = Array.from({ length: 6 }, (_, i) => ({ building_id: `B:${i + 1}`, name: `Budova ${String.fromCharCode(65 + i)}` }));
+  const rooms = Array.from({ length: 60 }, (_, i) => ({
+    room_id: `R:${i + 1}`,
+    name: `${String.fromCharCode(65 + (i % 6))}${101 + i}`,
+    building_id: `B:${(i % 6) + 1}`,
+    capacity: 30 + (i % 4) * 30,
+  }));
+  const teachers = Array.from({ length: 80 }, (_, i) => ({ teacher_id: `T:${i + 1}`, name: `Učitel ${i + 1}` }));
+  const groups = Array.from({ length: 40 }, (_, i) => ({ group_id: `G:${i + 1}`, name: `Skupina ${i + 1}`, student_count: 25 + (i % 20) }));
+  const agents = [
+    ...Array.from({ length: agentCount }, (_, i) => ({
+      agent_id: `A:${i + 1}`,
+      topic: `Obor ${i + 1}`,
+      group_id: `G:${(i % groups.length) + 1}`,
+      role: 'planner' as const,
+    })),
+    { agent_id: 'ARB', topic: 'Nezávislý arbitr', group_id: null, role: 'arbiter' as const },
+  ];
+  const courseCount = 100;
+  const courses = Array.from({ length: courseCount }, (_, i) => ({ course_id: `C:${i + 1}`, name: `Předmět ${i + 1}`, parent_course_id: null }));
+  const components = Array.from({ length: 200 }, (_, i) => ({
+    component_id: `K:${i + 1}`,
+    course_id: `C:${(i % courseCount) + 1}`,
+    name: `Předmět ${(i % courseCount) + 1}`,
+    activity: i % 2 === 0 ? 'přednáška' : 'cvičení',
+    owner_agent_id: `A:${(i % agentCount) + 1}`,
+    teacher_ids: [`T:${(i % teachers.length) + 1}`],
+    memberships: [{ group_id: `G:${(i % groups.length) + 1}`, priority: 'P' as const }],
+  }));
+  const sections = Array.from({ length: eventCount }, (_, i) => ({
+    section_id: `S:${i + 1}`,
+    component_id: `K:${(i % components.length) + 1}`,
+    name: `S${(i % 10) + 1}`,
+    enrolled: 24,
+    allowed_room_ids: [] as Id[],
+  }));
+  const events = Array.from({ length: eventCount }, (_, i) => ({
+    event_id: `E:${i + 1}`,
+    section_id: `S:${i + 1}`,
+    component_id: `K:${(i % components.length) + 1}`,
+    teacher_ids: [`T:${(i % teachers.length) + 1}`],
+    group_ids: [`G:${(i % groups.length) + 1}`],
+  }));
+  const board: Record<Id, Assignment> = {};
+  for (let i = 0; i < eventCount; i++) {
+    board[`E:${i + 1}`] = {
+      event_id: `E:${i + 1}`,
+      day: days[i % days.length],
+      period_id: periods[Math.floor(i / days.length) % periods.length].period_id,
+      room_id: rooms[Math.floor(i / (days.length * periods.length)) % rooms.length].room_id,
+    };
+  }
+  const dataset: Dataset = {
+    snapshot_id: 'snap-stress',
+    name: `Syntetický zátěžový dataset (${eventCount} událostí)`,
+    dataset_id: 'cfai-stress',
+    revision: 1,
+    format_version: 'campusflowai/1.0',
+    academic_period: '2026/2027 ZS',
+    data_kind: 'synthetic',
+    manifest_hash: 'stress-fixture-no-hash',
+    solvability: 'NOT_TESTED',
+    counts: {
+      events: events.length,
+      components: components.length,
+      sections: sections.length,
+      groups: groups.length,
+      students: groups.reduce((acc, g) => acc + g.student_count, 0),
+      teachers: teachers.length,
+      agents: agents.length,
+      buildings: buildings.length,
+      rooms: rooms.length,
+    },
+    calendar: { days, periods },
+    buildings,
+    rooms,
+    teachers,
+    groups,
+    agents,
+    courses,
+    components,
+    sections,
+    events,
+    existing_schedule: null,
+    mock: true,
+  };
+  return { dataset, board };
+}
+
+export function buildStressTimeline(count = 5000, agentCount = 30): RunEvent[] {
+  const baseMs = Date.parse('2026-12-12T10:00:00.000Z');
+  return Array.from({ length: count }, (_, i) => ({
+    schema_version: 'ui-events/1.0',
+    run_id: 'run-stress',
+    seq: i + 1,
+    timestamp: new Date(baseMs + i * 100).toISOString(),
+    type: i % 5 === 0 ? 'OFFER_MADE' : i % 5 === 1 ? 'OFFER_REJECTED' : i % 5 === 2 ? 'SOLVER_REQUESTED' : i % 5 === 3 ? 'SOLVER_RESULT' : 'AGENT_STATE',
+    board_revision: Math.floor(i / 50),
+    actor_id: `A:${(i % agentCount) + 1}`,
+    decision_source: 'MOCK_REPLAY',
+    case_id: i % 10 === 0 ? `case-${(i % 20) + 1}` : null,
+    iteration: Math.floor(i / 100) + 1,
+    payload:
+      i % 5 === 0
+        ? { offer_id: `o-${i}`, to_agent_id: `A:${((i + 1) % agentCount) + 1}`, assignments: [] }
+        : i % 5 === 1
+          ? { offer_id: `o-${i - 1}`, event_ids: [`E:${(i % 2000) + 1}`], reason_code: 'PREFERENCE_VIOLATION' }
+          : i % 5 === 2
+            ? { tool: 'CP-SAT', scope_event_ids: [`E:${(i % 2000) + 1}`] }
+            : i % 5 === 3
+              ? { solver_status: 'FEASIBLE', scope_event_ids: [`E:${(i % 2000) + 1}`] }
+              : { agent_id: `A:${(i % agentCount) + 1}`, state: 'NEGOTIATING', action: 'Vyjednává' },
+  }));
 }

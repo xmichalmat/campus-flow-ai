@@ -1,8 +1,8 @@
-# CampusFlowAI UI
+# CampusFlowAI UI (1.1 Mock MVP)
 
-Web interface for CampusFlowAI, built to `CampusFlowAI_UI_SPEC_v1.0.md` (UI 1.0). It covers the whole flow: dataset import, run configuration, monitoring, human decision, result, feedback and export.
+Web interface for CampusFlowAI, originally built to `CampusFlowAI_UI_SPEC_v1.0.md` (UI 1.0) and extended in **UI 1.1 Mock MVP** with Dashboard, standalone Timetable, History, safe mock Settings, CSV export, ScheduleDiff, manual move proposals, mock Schedule Assistant, light/dark/system themes, and resilient stream/storage lifecycle.
 
-**Status: working UI prototype on top of a mock backend.** No feature is connected to the real backend yet. What it takes to connect one is described below.
+**Status: interactive UI 1.1 prototype running exclusively on top of an in-browser mock backend.** No feature is connected to a real backend, solver (OR-Tools CP-SAT), database, or LLM provider. Zero network inference calls are made.
 
 ## Running it
 
@@ -10,118 +10,110 @@ You need Node.js 20 or newer.
 
 ```bash
 cd ui
-npm install
-npm run dev        # dev server, Vite prints the address (default http://localhost:5173)
-npm test           # tests (Vitest)
-npm run build      # type check and production build into dist/
+npm ci             # install locked dependencies from package-lock.json
+npm run dev        # local dev server (default http://127.0.0.1:5173)
+npm test           # Vitest suite (7 test files covering AC01–AC11 and UI 1.1 M01–M09)
+npm run build      # strict TypeScript type check (tsc --noEmit) and production Vite build
 ```
 
-The mock run scenario takes about 40 seconds. Speed it up with a URL parameter: `http://localhost:5173/?mockSpeed=0.2`.
+Speed up mock run replay with `?mockSpeed=0.2` (default `1`).
 
-## Walking through the demo
+## Routes and screens
 
-The interface is in Czech; the labels below are quoted as they appear on screen.
+| Route | Screen | Purpose |
+|---|---|---|
+| `#/dashboard` (default) | `DashboardScreen` | Active dataset/run summary, validation status, escalation CTA, recent session runs, basic analytics, safe demo data reset |
+| `#/datasets` | `ImportScreen` | Upload/demo scenario selector, gates G0–G6, diagnostic report, read-only entity browser (all 10 entity kinds incl. courses, events, buildings, agents, calendar), existing schedule preview |
+| `#/planning` | `ConfigScreen` / `MonitorScreen` | Run configuration + full-config G6 preflight + demo scenarios (`quick-valid`, `disconnect-demo`, `timeout-demo`, `failed-demo`), or live monitoring with agents, SVG communication graph, schedule, conflicts, smart-scroll timeline |
+| `#/planning/case/:caseId` | `CaseScreen` | Escalation dossier, verified/unverified facts, alternatives diff, backend-gated `allowed_actions`, optimistic concurrency (`expected_board_revision`) |
+| `#/timetable` (`#/timetable/:source/:runId`) | `TimetableScreen` | Standalone weekly timetable over existing schedule, active run board, or finished result; 8 views (`all`, `group`, `student` when fixture present, `agent`, `teacher`, `room`, `building`, `course`), combined filters, compact mode (>150 items), `ProposalDrawer`, `AssistantDrawer` |
+| `#/result` (`#/result/:runId`) | `ResultScreen` | Verdict & independent validation, `ScheduleDiff`, `AnalyticsPanel`, final schedule, feedback + confirmation, follow-up run preparation, JSON + CSV export |
+| `#/history` (`#/history/:runId`) | `HistoryScreen` | Session runs list with filters, read-only historical log viewer (does not detach active run), compatible snapshot comparison via `ScheduleDiff` |
+| `#/settings` | `SettingsScreen` | Safe mock provider/model/policy configurator (Ollama, Google AI Studio, OpenRouter, Cloudflare Workers AI, Groq); fake boolean credential toggle only (zero key inputs, zero network calls), default `temperature: 0.01`, cloud/paid opt-in default OFF |
 
-1. **Datasety** (datasets): pick the mock backend response and click "Načíst ukázkový dataset". Four scenarios are available: a valid dataset, a dataset with an existing schedule and hard locks, conflicting hard locks, and a rejected import.
-2. **Plánování** (planning): choose a mode and start the run. A multi-agent `fresh` run goes through local proposals, a conflict, a veto, a counter-offer, an agreement, a coalition and arbitration, and ends with an escalation to a human.
-3. **Case detail**: "Případ čeká na rozhodnutí" appears in the top bar. Approving alternative `alt-1` leads to a valid complete schedule. `alt-2` fails verification. "Požádat o novou alternativu" stores a handoff and the run ends incomplete.
-4. **Výsledek** (result): validation, schedule, feedback, follow-up run and file export.
+## Demo scenarios
 
-The mock backend keeps its state in `sessionStorage`, so it survives a page reload. A new browser window starts clean.
+**Import scenarios (`#/datasets`):**
+1. Valid dataset without existing schedule (`valid`)
+2. Valid dataset with existing schedule and hard locks (`existing`)
+3. Existing schedule with conflicting hard locks (`locked-conflict`)
+4. Rejected import — unknown room ID (`rejected`)
+5. Valid dataset with synthetic student-to-section fixture (`with-students` — enables `Student` view in `Timetable`)
+
+**Run scenarios (`#/planning`):**
+- `default`: Original AC04/AC06/AC08 multi-agent scenario (local proposals, conflict, veto, counter-offer, agreement, coalition, arbitration, 5/5 escalation to human)
+- `quick-valid`: Fast deterministic path to `VALID_COMPLETE`
+- `disconnect-demo`: Simulates a transient stream drop mid-run to verify bounded exponential backoff reconnect (`0.5/1/2/4/8 s`, max 5 attempts) and manual reconnect
+- `timeout-demo`: Simulates `TIMEOUT` terminal verdict (distinct from `FAILED` and `STOPPED`)
+- `failed-demo`: Simulates `FAILED` terminal run with partial committed board
+
+## Storage and session lifetime
+
+- Demo state is stored in browser `sessionStorage` under versioned keys `cfai.ui`, `cfai.mock`, and `cfai.settings` (theme preference in `cfai.theme`).
+- **Session lifetime:** Mock history survives page reloads in the same browser tab, **not** closing the tab or restarting the browser. This is not a durable backend database.
+- Corrupted JSON, unsupported versions, or `QuotaExceededError` fall back safely to in-memory operation with a visible warning banner and never call global `storage.clear()`.
+- Dashboard offers an explicit **Resetovat demo data** button (with confirmation, blocked during active runs) that removes only `cfai.ui` and `cfai.mock`.
 
 ## Structure
 
 ```
 ui/src/
-  api/types.ts          data model and the Api interface (proposed integration contract, spec §10)
-  api/index.ts          the only place where the adapter is chosen
-  api/mock/adapter.ts   in-browser mock backend
-  api/mock/fixture.ts   synthetic dataset, mock validator, escalation dossier
-  api/mock/scripts.ts   replayed run scenarios (event templates)
-  run/reducer.ts        applies a stream event to a snapshot (deduplication, gaps, foreign run)
-  store.ts              application state, stream connection, recovery after reload
-  i18n/index.ts         active locale `t`, formatting helpers, labels for backend codes
-  i18n/cs/              Czech locale, one namespace file per screen or shared area
-  components/           Schedule (shared weekly grid), small UI building blocks
-  screens/              Import, Config, Monitor, Case, Result
-  styles.css            design tokens and styles
+  api/types.ts                  data model and Api interface (proposed + provisional UI 1.1 mock contract)
+  api/index.ts                  single adapter selection point (currently createMockApi)
+  api/mock/adapter.ts           in-browser mock backend
+  api/mock/fixture.ts           synthetic datasets, mock validator, escalation dossier, 2000-event stress generator
+  api/mock/scripts.ts           deterministic replayed run scenarios
+  analytics/metrics.ts          pure factual run analytics (0 vs null "nedostupné")
+  analytics/graph.ts            pure communication edge extractor from recorded events
+  assistant/parser.ts           deterministic Czech mock pattern parser (no LLM, no general NLP)
+  diff/scheduleDiff.ts          pure schedule diff engine (unchanged / moved / newly_assigned / unassigned)
+  export/csv.ts                 pure RFC-4180 CSV exporter with UTF-8 BOM & formula-injection neutralization
+  run/reducer.ts                pure stream event reducer (deduplication, gaps, foreign run)
+  settings/model.ts             safe mock provider/model/policy model (zero secrets, zero network)
+  utils/storage.ts              safe versioned storage wrapper with memory fallback
+  utils/crypto.ts               safeRandomId & safeSha256 (never fabricates SHA-256 without Web Crypto)
+  utils/route.ts                safe hash decoding & follow-up mode helper
+  theme.ts                      light / dark / system theme persistence
+  store.ts                      application store, boot error/retry, stream generation token & backoff reconnect
+  components/                   Schedule, ScheduleDiff, AnalyticsPanel, AgentGraph, ProposalDrawer, AssistantDrawer, ErrorBoundary, ui
+  screens/                      Dashboard, Import, Config, Monitor, Case, Timetable, Result, History, Settings
+  i18n/                         typed Czech locale (src/i18n/cs/)
+  styles.css                    design tokens (light + dark WCAG AA contrast) and layout rules
 ```
 
-## Language and translations
+## Connecting a real backend (deferred from UI 1.1 Mock MVP)
 
-Code, comments and this README are in English. The interface is Czech, as the specification requires.
+All backend integration remains intentionally deferred. To connect a real backend later:
 
-No user-facing text lives in the components. Every string is in `src/i18n/cs/`, grouped by screen (`datasets`, `config`, `monitor`, `schedule`, `caseDetail`, `result`) and shared area (`app`, `common`, `timeline`, `codes`). Components read it through the typed object `t`, for example `t.monitor.run.stop`. Strings with variables are functions, for example `t.timeline.attempt(used, limit)`.
-
-To add a language, copy `src/i18n/cs/` to a new folder, translate the values, type the result as `Locale` and select it in `src/i18n/index.ts`. TypeScript reports every missing or misspelled key. No i18n library is used because the app ships one language; a library such as `react-i18next` becomes worth it once the language has to be switched at runtime.
-
-Backend codes (statuses, phases, rule types) are translated in `codes.ts`. An unknown code is shown exactly as the backend sent it. Texts returned by the mock backend (sample dataset names, dossier arguments, messages) are Czech sample content, not UI strings.
-
-## Visual identity
-
-The palette follows Mendel University in Brno: the university green `#79be15` as the brand colour with dark text on it, a darker green of the same hue for links, focus and active states, and neutral greys. All colours are CSS custom properties at the top of `src/styles.css`. The interface is light only. Every state is shown with an icon and text, never by colour alone.
-
-## Connecting the real backend
-
-The components are not rewritten. It is enough to:
-
-1. Write an implementation of the `Api` interface from [src/api/types.ts](src/api/types.ts), for example `createHttpApi(baseUrl)` over REST and SSE or WebSocket. Each method has the path proposed in spec §10 in its comment.
-2. Use it in [src/api/index.ts](src/api/index.ts) instead of `createMockApi`.
-3. Return `mock: false` from `getCapabilities()`. The DEMO / MOCK badge and the mock scenario picker then disappear.
-
-`src/api/types.ts` is a **proposed** schema, not an agreed contract. Go through it with the backend before connecting. Compared with the table in spec §10 it adds four operations the UI needs:
-
-| Operation | Why |
-|---|---|
-| `checkRun(snapshot_id, config)` | gate G6 and blocking issues before the run starts (spec §4) |
-| `listRuns()` | choosing an earlier result; the previous result is kept (spec §8.3) |
-| `listFeedback(run_id)` | the feedback list with its statuses (spec §8.2) |
-| `confirmFeedback(run_id, feedback_id)` | explicit approval of a feedback interpretation (spec §8.2) |
-
-The stream event types (`PROPOSAL_PUBLISHED`, `TRANSACTION_COMMITTED`, `OFFER_REJECTED` and others) and their payloads are a proposal as well. Their full list is the `switch` in [src/run/reducer.ts](src/run/reducer.ts). The UI only shows an unknown event type on the timeline.
+1. Agree on the OpenAPI + SSE schema against `ui/src/api/types.ts` (note that `getRunSnapshotWithHistory`, `proposeManualMove`, `parseAssistantQuery`, `RunConfig` demo fields, and `Dataset.students` are **provisional mock contracts**, not confirmed backend schemas).
+2. Implement `createHttpApi(baseUrl)` conforming to `Api` and wire it in `ui/src/api/index.ts`.
+3. Return `mock: false` from `GET /capabilities` so `DEMO / MOCK` badges and demo scenario selectors disappear.
+4. Replace mock `SettingsScreen` persistence/health checks with backend secret storage, SSRF-protected health endpoints, real budget guards, and auth/RBAC according to the deployment model.
 
 ## Connected versus mock
 
 | Feature | Status |
 |---|---|
-| Import, validation gates G0-G6, diagnostic report | mock (the mock does not read the uploaded file) |
-| Dataset overview and data browsing | mock (synthetic dataset) |
-| Mode preflight, starting a run | mock |
-| Event stream, snapshot, recovery after reload | mock (a timer in the browser) |
-| Stopping a run | mock |
-| Pause and resume | P1, not implemented: there is no control, the monitor only states that the runtime does not support it |
+| Import, gates G0–G6, diagnostic report | mock (uploaded file contents are not read) |
+| Dataset browser & existing schedule preview | mock (synthetic dataset; unavailable fields shown as `nedostupné`) |
+| Run config, full-config preflight, demo scenarios | mock |
+| Event stream, atomic snapshot+history, backoff reconnect | mock (in-browser timer + `simulateDisconnect`) |
+| Pause and resume | not implemented (disabled with explicit explanation) |
 | Escalation dossier, human decision, handoff | mock |
-| Feedback and its interpretation | mock (the mock does not evaluate soft preferences, they end as `NOT_APPLIED`) |
-| Result, validation, file export | mock (the SHA-256 hash is really computed over the mock data) |
-| LLM metrics, tokens, latency, remaining budget, soft objectives | not provided by the backend, the UI shows "nedostupné" (unavailable) |
+| ScheduleDiff, CSV export (BOM + formula neutralization), JSON + SHA-256 manifest | mock data (CSV/diff/SHA-256 logic runs deterministically in browser; SHA-256 omitted outside Secure Context) |
+| Manual move proposal (`ProposalDrawer`) | mock (`ACCEPTED_AS_PROPOSAL` / `REJECTED` / `STALE_REVISION`; never mutates board) |
+| Schedule Assistant (`AssistantDrawer`) | mock (`MOCK INTERPRETATION` over 4 declared Czech patterns; hard changes -> `NEEDS_NEW_DATASET`, soft -> existing feedback flow) |
+| Settings (providers, models, quotas, temperature `0.01`) | mock presentation only (zero real keys, zero network calls) |
+| Basic analytics & communication graph | derived strictly from mock snapshot & recorded events; unreported LLM costs/metrics stay `nedostupné` |
 
-## Assumptions and open dependencies
+## Acceptance scenarios and test suites
 
-- **The data contract `CampusFlowAI_DATASET_FORMAT_v1.0.md` was not available during development.** The mock dataset is therefore not the reference fixture from its §12, only synthetic data. The `Dataset` shape in `types.ts` is an estimate of what the UI needs.
-- **Rule codes H01-H11 are illustrative in the mock** (`RULE` in `fixture.ts`). The UI spec only implies H11 = hard lock. The UI just displays the rule code and holds no mapping of its own.
-- One event takes one period in the mock. A multi-block event will need a change in the grid.
-- Transfer collisions between buildings: the UI can show available and required minutes (`ConflictCase.transfer`), the mock does not generate such a conflict.
-- A decision is accepted only while the run waits for it. A stopped or finished run offers no actions; continuing needs a follow-up run.
-- The run-level solver status comes only from a `SOLVER_RESULT` without `scope_event_ids`. A scoped result is partial and is shown on the timeline only.
-- `Capabilities` carries modes, planners, commands and the time budget. Models, profiles and schemas from the spec §10 table are still to be agreed with the backend.
-- The timeline does not show raw event payloads. A redacted detail of solver requests (spec §5.3, P1) needs a list of safe payload keys agreed with the backend first.
-- One operator and one active run per session. Authentication, roles and concurrent interventions belong to the backend.
-- Monitoring filters and tabs are not in the URL. The URL holds the screen and the open case.
-
-## Acceptance scenarios
-
-All scenarios are verified against the mock backend only. Full integration as defined by the specification requires them to pass with the real backend.
-
-| ID | Where it is verified |
+| Suite | Scope |
 |---|---|
-| AC01 | test `adapter.test.ts` (one rejection cause: unknown room ID), manually on the datasets screen. A bad hash and an unknown file have no mock scenario |
-| AC02 | tests `reducer.test.ts` (period order, breaks) and `adapter.test.ts` (shared event counted once). The mock calendar has 6 days, non-contiguous period IDs and breaks |
-| AC03 | test `adapter.test.ts`, manually in planning with the lock scenarios |
-| AC04 | tests `reducer.test.ts` and `adapter.test.ts`, manually in monitoring |
-| AC05 | test `reducer.test.ts`, page reload during a run |
-| AC06 | test `adapter.test.ts`, manually on the case screen |
-| AC07 | test `adapter.test.ts`, manually in the result |
-| AC08 | test `adapter.test.ts` |
-| AC09 | test `adapter.test.ts`, manual export |
-| AC10 | manually: DEMO / MOCK badge in the top bar and on the timeline, unavailable actions disabled with a reason, "nedostupné" metrics. Test `reducer.test.ts` (an unreported counter stays unavailable) |
-| AC11 | test `adapter.test.ts` (a stopped run takes no late decision), manually stopping a run |
+| `src/run/reducer.test.ts` | AC02, AC04, AC05, AC10 (proposals vs commits, dedup/gap/foreign, calendar ordering) |
+| `src/api/mock/adapter.test.ts` | AC01–AC11 core mock regression suite |
+| `src/utils/storageAndCrypto.test.ts` | M01.1, M01.7 (corrupt JSON, schema version, quota fallback, `safeRandomId`, `safeSha256`) |
+| `src/store.test.ts` | M01.2, M02.1, M02.2, M02.3, M02.5 (boot retry, listener cleanup, backoff reconnect, concurrent connect, gap error, demo reset) |
+| `src/export/csvAndDiff.test.ts` | M03.1–M03.4 (CSV BOM/MIME/formula injection/draft, ScheduleDiff categories & shared event counting) |
+| `src/components/scheduleModel.test.ts` | M04.2, M04.3, M04.5 (views, combined filters, unique proposal keys, 2000-event/30-agent/5000-timeline stress test) |
+| `src/api/mock/ui11Scenarios.test.ts` | M01.3, M01.5, M01.6, M02.4, M07, M08, M09 (safe hash decode, follow-up mode, demo scenarios, settings policy, manual proposal, assistant parser, analytics & graph) |

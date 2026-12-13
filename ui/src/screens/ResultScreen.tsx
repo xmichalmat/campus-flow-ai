@@ -1,20 +1,34 @@
-// Screen E: result, validation, feedback, follow-up run and export (spec §8 and §9).
-import { ArrowRight, DownloadSimple } from '@phosphor-icons/react';
-import { useEffect, useRef, useState } from 'react';
+// Screen E: result, validation, diff, analytics, feedback, follow-up run, drawers and export (M01, M03, M05, M08, M09).
+import { ArrowRight, CalendarBlank, DownloadSimple, Sparkle } from '@phosphor-icons/react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { go } from '../App';
 import { api } from '../api';
-import { TERMINAL, type ConflictCase, type Dataset, type Feedback, type FeedbackScope, type FeedbackType, type Id, type RunResult, type Verdict } from '../api/types';
+import { TERMINAL, type ConflictCase, type Dataset, type Feedback, type FeedbackScope, type FeedbackType, type Id, type RunEvent, type RunResult, type Verdict } from '../api/types';
+import { AnalyticsPanel } from '../components/AnalyticsPanel';
+import { AssistantDrawer } from '../components/AssistantDrawer';
+import { ProposalDrawer } from '../components/ProposalDrawer';
 import { Schedule } from '../components/Schedule';
+import { ScheduleDiff } from '../components/ScheduleDiff';
 import { Badge, Dev, Dl, download, Notice, Panel, usePaged, val, type Tone } from '../components/ui';
 import { DAY, fmtDuration, fmtMin, keys, label, NA, slotText, t } from '../i18n';
 import { errorText, isActive, leaveRun, newId, useStore } from '../store';
+import { followUpModeFor } from '../utils/route';
+
+export { followUpModeFor };
 
 const VERDICT_TONE: Record<Verdict, 'ok' | 'warn' | 'danger' | 'info'> = {
-  VALID_COMPLETE: 'ok', VALIDATION_REPORT: 'info', INCOMPLETE: 'warn', UNKNOWN: 'warn', STOPPED: 'warn', UNRESOLVED_ESCALATION: 'warn', INVALID: 'danger', FAILED: 'danger',
+  VALID_COMPLETE: 'ok',
+  VALIDATION_REPORT: 'info',
+  INCOMPLETE: 'warn',
+  UNKNOWN: 'warn',
+  STOPPED: 'warn',
+  TIMEOUT: 'warn',
+  UNRESOLVED_ESCALATION: 'warn',
+  INVALID: 'danger',
+  FAILED: 'danger',
 };
 const FB_TONE: Record<Feedback['status'], Tone> = { DRAFT: 'neutral', SUBMITTED: 'info', ACCEPTED_FOR_REPLAN: 'ok', REJECTED: 'danger', APPLIED: 'ok', NOT_APPLIED: 'warn' };
 const STRUCTURED: FeedbackType[] = ['PREFER_TIME', 'PREFER_ROOM', 'KEEP_ASSIGNMENT'];
-// Groups, teachers or rooms a feedback item can be addressed to.
 const targetsOf = (ds: Dataset, scope: FeedbackScope): [Id, string][] =>
   scope === 'GROUP' ? ds.groups.map(x => [x.group_id, x.name]) : scope === 'TEACHER' ? ds.teachers.map(x => [x.teacher_id, x.name]) : scope === 'ROOM' ? ds.rooms.map(x => [x.room_id, x.name]) : [];
 
@@ -33,7 +47,6 @@ function FeedbackPanel({ res, ds, list, reload, preset }: { res: RunResult; ds: 
   const requestId = useRef(newId('feedback'));
   const run = res.run;
 
-  // Clicking an event in the schedule prefills the feedback target.
   useEffect(() => {
     if (!preset) return;
     setScope('EVENTS');
@@ -43,8 +56,8 @@ function FeedbackPanel({ res, ds, list, reload, preset }: { res: RunResult; ds: 
 
   const ids = scope === 'EVENTS' ? eventIds : [];
   const targets = targetsOf(ds, scope);
-  const [eventPage, moreEvents] = usePaged(ds.events);
-  const stale = useStore().connection === 'stale'; // nothing is sent over a lost connection
+  const [eventPage, moreEvents] = usePaged(ds.events, 100, ds.snapshot_id);
+  const stale = useStore().connection !== 'online';
   const problem = stale ? t.result.feedback.blocked.offline
     : !text.trim() ? t.result.feedback.blocked.noReason
     : scope === 'EVENTS' && !ids.length ? t.result.feedback.blocked.noEvent
@@ -201,36 +214,74 @@ function FeedbackPanel({ res, ds, list, reload, preset }: { res: RunResult; ds: 
   );
 }
 
-export function ResultScreen() {
+export function ResultScreen({ initialRunId }: { initialRunId?: Id }) {
   const s = useStore();
   const done = s.runs.filter(r => TERMINAL.includes(r.status));
-  const [picked, setPicked] = useState<Id | null>(null);
+  const [picked, setPicked] = useState<Id | null>(initialRunId ?? null);
+
+  useEffect(() => {
+    if (initialRunId) setPicked(initialRunId);
+  }, [initialRunId]);
+
   const runId = picked ?? (s.run && TERMINAL.includes(s.run.status) ? s.run.run_id : done[done.length - 1]?.run_id) ?? null;
   const [res, setRes] = useState<RunResult | null>(null);
   const [ds, setDs] = useState<Dataset | null>(null);
+  const [runEvents, setRunEvents] = useState<RunEvent[]>([]);
   const [list, setList] = useState<Feedback[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [chosen, setChosen] = useState<Id[]>([]);
   const [preset, setPreset] = useState<{ event: Id; n: number } | null>(null);
+  const [selectedEventId, setSelectedEventId] = useState<Id | null>(null);
+  const [proposalEventId, setProposalEventId] = useState<Id | null>(null);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantEventId, setAssistantEventId] = useState<Id | null>(null);
+  const activeRunIdRef = useRef<Id | null>(runId);
+  activeRunIdRef.current = runId;
 
-  const reload = () => runId && api.listFeedback(runId).then(setList, e => setError(errorText(e)));
+  // Guarded reload prevents a late response from an older runId from overwriting the active runId (M01.4).
+  const reload = () => {
+    const target = activeRunIdRef.current;
+    if (!target) return;
+    api.listFeedback(target).then(
+      f => {
+        if (activeRunIdRef.current === target) setList(f);
+      },
+      e => {
+        if (activeRunIdRef.current === target) setError(errorText(e));
+      },
+    );
+  };
+
   useEffect(() => {
     setRes(null);
+    setDs(null);
+    setRunEvents([]);
+    setList([]);
     setChosen([]);
+    setPreset(null);
+    setSelectedEventId(null);
+    setProposalEventId(null);
+    setAssistantOpen(false);
+    setError(null);
     if (!runId) return;
     let live = true;
     (async () => {
       const r = await api.getResult(runId);
-      const d = await api.getDataset(r.run.snapshot_id);
-      const f = await api.listFeedback(runId);
-      if (live) (setRes(r), setDs(d), setList(f), setError(null));
+      const [d, f, evs] = await Promise.all([api.getDataset(r.run.snapshot_id), api.listFeedback(runId), api.getEvents(runId, 0)]);
+      if (live) {
+        setRes(r);
+        setDs(d);
+        setList(f);
+        setRunEvents(evs);
+        setError(null);
+      }
     })().catch(e => live && setError(errorText(e)));
     return () => {
       live = false;
     };
   }, [runId]);
 
-  if (!runId)
+  if (!runId) {
     return (
       <div className="page">
         <h1>{t.result.title}</h1>
@@ -239,7 +290,19 @@ export function ResultScreen() {
         </p>
       </div>
     );
-  if (error && !res) return <div className="page"><h1>{t.result.title}</h1><Notice tone="danger">{t.result.loadFailed(error)}</Notice></div>;
+  }
+  if (error && !res) {
+    return (
+      <div className="page">
+        <h1>{t.result.title}</h1>
+        <Notice tone="danger">{t.result.loadFailed(error)}</Notice>
+        <div className="actions">
+          <a className="btn" href="#/history">Zpět do Historie</a>
+          <a className="btn" href="#/planning">Přejít na Plánování</a>
+        </div>
+      </div>
+    );
+  }
   if (!res || !ds) return <div className="page"><h1>{t.result.title}</h1><div className="skeleton" role="status" aria-label={t.result.loading} /></div>;
 
   const run = res.run;
@@ -253,13 +316,30 @@ export function ResultScreen() {
   const usable = ready.filter(f => f.interpretation?.kind !== 'NEEDS_NEW_DATASET');
   const busyRun = isActive(s.run);
   const clean = v.hard_violations.length === 0 && v.missing_event_ids.length === 0;
-  // A validation report is as serious as what it found: hard violations are never shown as neutral information.
   const tone = !validateOnly ? VERDICT_TONE[verdict] : v.hard_violations.length ? 'danger' : !clean ? 'warn' : v.independent_replay === 'PASSED' ? 'ok' : 'info';
   const toViolation = (caseId: Id) => document.getElementById(`violation-${caseId}`)?.focus();
 
   return (
     <div className="page">
-      <h1>{t.result.title}</h1>
+      <div className="panel-head">
+        <h1>{t.result.title}</h1>
+        <div className="actions">
+          <a className="btn" href={`#/timetable/result/${encodeURIComponent(run.run_id)}`}>
+            <CalendarBlank size={16} aria-hidden /> {t.result.openInTimetable}
+          </a>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setAssistantEventId(null);
+              setAssistantOpen(true);
+            }}
+          >
+            <Sparkle size={16} aria-hidden /> {t.result.openAssistant}
+          </button>
+        </div>
+      </div>
+
       {done.length > 1 && (
         <div className="field">
           <label htmlFor="run-pick">{t.result.runPicker}</label>
@@ -268,12 +348,33 @@ export function ResultScreen() {
           </select>
         </div>
       )}
+
       <Notice tone={tone}>
         <strong>{label('verdict', verdict)}.</strong>{' '}
         {valid ? t.result.verdict.valid
           : validateOnly ? t.result.verdict.validationOnly(v.hard_violations.length, v.missing_event_ids.length)
           : t.result.verdict.notValid}
       </Notice>
+
+      <ProposalDrawer
+        open={!!proposalEventId}
+        onClose={() => setProposalEventId(null)}
+        ds={ds}
+        runId={run.run_id}
+        boardRevision={run.board_revision}
+        board={run.board}
+        eventId={proposalEventId}
+      />
+
+      <AssistantDrawer
+        open={assistantOpen}
+        onClose={() => setAssistantOpen(false)}
+        ds={ds}
+        runId={run.run_id}
+        boardRevision={run.board_revision}
+        contextEventId={assistantEventId}
+        onFeedbackCreated={() => reload()}
+      />
 
       <div className="split">
         <Panel title={t.result.summary.title}>
@@ -287,6 +388,8 @@ export function ResultScreen() {
               [t.result.summary.planner, run.config.planner ? label('planner', run.config.planner) : t.result.summary.notUsed],
               [t.result.summary.timeBudget, run.config.time_budget_s == null ? t.result.summary.notUsed : t.result.summary.seconds(run.config.time_budget_s)],
               [t.result.summary.penalization, run.config.penalize_changes == null ? t.result.summary.notUsed : run.config.penalize_changes ? t.result.summary.yes : t.result.summary.no],
+              ...(run.config.method_profile ? ([['Profil metody', <span className="mono">{run.config.method_profile}</span>]] as [string, ReactNode][]) : []),
+              ...(run.config.seed != null ? ([['Seed', <span className="num">{run.config.seed}</span>]] as [string, ReactNode][]) : []),
               [t.result.summary.feedbackPassed, run.config.feedback_ids?.length ? <span className="mono">{run.config.feedback_ids.join(', ')}</span> : t.result.summary.noFeedback],
               [t.result.summary.runStatus, label('runStatus', run.status)],
               [t.result.summary.solverStatus, validateOnly ? t.result.summary.noSolver : <>{val(run.solver_status && label('solverStatus', run.solver_status))} {t.result.summary.solverStatusNote}</>],
@@ -306,10 +409,14 @@ export function ResultScreen() {
               [t.result.validation.independentReplay, label('replay', v.independent_replay)],
             ]}
           />
-          <h3>{t.result.validation.byRule}</h3>
-          <ul className="counts">
-            {Object.entries(v.by_rule).map(([rule, n]) => <li key={rule}><span className="mono">{rule}</span> <span className="num">{n}</span></li>)}
-          </ul>
+          {Object.keys(v.by_rule).length > 0 && (
+            <>
+              <h3>{t.result.validation.byRule}</h3>
+              <ul className="counts">
+                {Object.entries(v.by_rule).map(([rule, n]) => <li key={rule}><span className="mono">{rule}</span> <span className="num">{n}</span></li>)}
+              </ul>
+            </>
+          )}
           {v.hard_violations.length > 0 && (
             <>
               <h3>{t.result.validation.collisions}</h3>
@@ -321,11 +428,36 @@ export function ResultScreen() {
         </Panel>
       </div>
 
+      <ScheduleDiff
+        key={`diff-${run.run_id}`}
+        ds={ds}
+        board={run.board}
+        reference={run.reference}
+        meta={{ referenceLabel: 'Existující rozvrh (výchozí stav přeplánování)', referenceSnapshotId: run.snapshot_id }}
+        onSelectEvent={evId => setSelectedEventId(evId)}
+      />
+
+      <AnalyticsPanel key={`analytics-${run.run_id}`} ds={ds} run={run} events={runEvents} validation={v} />
+
       <Panel title={validateOnly ? t.result.checkedSchedule : t.result.finalSchedule}>
-        <Schedule ds={ds} board={run.board} reference={run.reference} conflicts={marks} onCase={toViolation} onFeedback={event => setPreset({ event, n: (preset?.n ?? 0) + 1 })} />
+        <Schedule
+          key={run.run_id}
+          ds={ds}
+          board={run.board}
+          reference={run.reference}
+          conflicts={marks}
+          onCase={toViolation}
+          onFeedback={event => setPreset({ event, n: (preset?.n ?? 0) + 1 })}
+          onProposeMove={evId => setProposalEventId(evId)}
+          onOpenAssistant={evId => {
+            setAssistantEventId(evId);
+            setAssistantOpen(true);
+          }}
+          selectedEventId={selectedEventId}
+        />
       </Panel>
 
-      <FeedbackPanel res={res} ds={ds} list={list} reload={() => void reload()} preset={preset} />
+      <FeedbackPanel key={run.run_id} res={res} ds={ds} list={list} reload={() => void reload()} preset={preset} />
 
       <Panel title={t.result.replan.title}>
         {ready.length === 0 ? (
@@ -354,7 +486,11 @@ export function ResultScreen() {
                 className="btn primary"
                 disabled={busyRun || !chosen.some(id => usable.some(f => f.feedback_id === id))}
                 aria-describedby="replan-why"
-                onClick={() => { leaveRun({ mode: run.config.mode, parent_run_id: run.run_id, feedback_ids: chosen }, ds); go('planning'); }}
+                onClick={() => {
+                  const nextMode = followUpModeFor(run.config.mode, !!ds.existing_schedule);
+                  leaveRun({ mode: nextMode, parent_run_id: run.run_id, feedback_ids: chosen }, ds);
+                  go('planning');
+                }}
               >
                 {t.result.replan.prepare} <ArrowRight size={16} aria-hidden />
               </button>
@@ -370,8 +506,10 @@ export function ResultScreen() {
           {res.files.map(f => (
             <li key={f.name} className="file">
               <span className="mono">{f.name}</span>
-              {f.incomplete && <Badge tone="warn">{t.result.export.incomplete}</Badge>}
-              <button type="button" className="btn" aria-label={`${t.result.export.download} ${f.name}`} onClick={() => download(f.name, f.content)}><DownloadSimple size={16} aria-hidden /> {t.result.export.download}</button>
+              {(f.incomplete || f.draft) && <Badge tone="warn">{t.result.export.incomplete}</Badge>}
+              <button type="button" className="btn" aria-label={`${t.result.export.download} ${f.name}`} onClick={() => download(f.name, f.content, f.mime_type)}>
+                <DownloadSimple size={16} aria-hidden /> {t.result.export.download}
+              </button>
             </li>
           ))}
         </ul>

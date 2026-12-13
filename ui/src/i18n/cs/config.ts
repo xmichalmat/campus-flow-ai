@@ -31,6 +31,17 @@ export const config = {
   budgetRange: (min: number, max: number) => `Zadejte celé číslo od ${min} do ${max} sekund.`,
   budgetHelp: 'Vyčerpání rozpočtu není důkaz neřešitelnosti.',
   penalizeChanges: 'Penalizovat změny nezamčených přiřazení',
+  demoScenario: 'Ukázkový průběh (DEMO)',
+  methodProfile: 'Profil metody (DEMO konfigurace)',
+  seedLabel: 'Seed (volitelný, celé číslo ≥ 0)',
+  seedHelp: 'Parametr se uloží do metadat demo běhu; bez reálného solveru neovlivňuje optimalizaci.',
+  conflictLimitLabel: 'Limit opakovaných konfliktů před eskalací (1–20)',
+  softObjectivesLegend: 'Měkké cíle (podle schopností runtime)',
+  settingsLink: 'Upravit demo providery v Nastavení',
+  methodProfileSummary: 'Profil metody',
+  seedSummary: 'Seed',
+  conflictLimitSummary: 'Limit konfliktů',
+  demoScenarioSummary: 'Demo scénář',
 
   // Summary panel
   summaryTitle: 'Shrnutí před spuštěním',
@@ -54,6 +65,7 @@ export const config = {
   blockedReason: {
     offline: 'Bez spojení nelze běh spustit.',
     noMode: 'Vyberte režim.',
+    noPlanner: 'Není k dispozici žádný podporovaný plánovač.',
     checking: 'Systém ověřuje režim.',
     checkFailed: 'Ověření režimu selhalo, běh nelze spustit.',
     issues: 'Běh blokují problémy uvedené ve shrnutí.',

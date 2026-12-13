@@ -11,6 +11,8 @@ export interface Building { building_id: Id; name: string }
 export interface Room { room_id: Id; name: string; building_id: Id; capacity: number }
 export interface Teacher { teacher_id: Id; name: string }
 export interface Group { group_id: Id; name: string; student_count: number }
+// Provisional synthetic demo fixture only (not a mandatory field of campusflowai/1.0 import contract).
+export interface Student { student_id: Id; name: string; group_id: Id; section_ids: Id[] }
 export interface Agent { agent_id: Id; topic: string; group_id: Id | null; role: 'planner' | 'arbiter' }
 export interface Course { course_id: Id; name: string; parent_course_id: Id | null }
 export type Priority = 'P' | 'PV' | 'V';
@@ -53,6 +55,7 @@ export interface Dataset {
   rooms: Room[];
   teachers: Teacher[];
   groups: Group[];
+  students?: Student[]; // optional synthetic demo fixture; absent = individual student view unavailable
   agents: Agent[];
   courses: Course[];
   components: Component[];
@@ -99,6 +102,14 @@ export interface Capabilities {
   penalize_changes: boolean;
   time_budget_s?: { min: number; max: number; default: number }; // absent = the runtime has no time budget setting
   mock_scenarios?: { id: string; label: string }[];
+  // Provisional UI 1.1 mock capabilities (not an agreed backend contract yet).
+  demo_run_scenarios?: { id: string; label: string; description: string }[];
+  method_profiles?: { id: string; label: string; supported: boolean; reason?: string }[];
+  soft_weight_controls?: { id: 'travel' | 'gaps'; label: string; supported: boolean; reason?: string }[];
+  supports_seed?: boolean;
+  supports_conflict_limit?: boolean;
+  supports_manual_proposal?: boolean;
+  supports_assistant_mock?: boolean;
 }
 
 // ---------- Run (POST /runs, GET /runs/{run_id}) ----------
@@ -111,9 +122,17 @@ export interface RunConfig {
   parent_run_id?: Id | null;
   parent_case_id?: Id | null;
   feedback_ids?: Id[];
+  // Provisional UI 1.1 mock parameters (clearly marked as demo configuration).
+  seed?: number | null;
+  max_conflict_attempts?: number | null;
+  method_profile?: string | null;
+  soft_weights?: { travel?: number; gaps?: number } | null;
+  provider_profile_id?: string | null;
+  decision_temperature?: number | null;
+  demo_run_scenario?: string | null;
 }
-export type RunStatus = 'STARTING' | 'RUNNING' | 'WAITING_FOR_HUMAN' | 'PAUSED' | 'VALIDATING' | 'STOPPING' | 'STOPPED' | 'FINISHED' | 'FAILED';
-export const TERMINAL: RunStatus[] = ['STOPPED', 'FINISHED', 'FAILED'];
+export type RunStatus = 'STARTING' | 'RUNNING' | 'WAITING_FOR_HUMAN' | 'PAUSED' | 'VALIDATING' | 'STOPPING' | 'STOPPED' | 'FINISHED' | 'FAILED' | 'TIMEOUT';
+export const TERMINAL: RunStatus[] = ['STOPPED', 'FINISHED', 'FAILED', 'TIMEOUT'];
 export type AgentStateCode = 'IDLE' | 'LOCAL_SEARCH' | 'NEGOTIATING' | 'WAITING_REPLY' | 'ARBITRATION' | 'DONE' | 'ERROR';
 export interface AgentState { agent_id: Id; state: AgentStateCode; action: string | null; policy: string | null }
 export interface Proposal { proposal_id: Id; agent_id: Id; assignments: Assignment[] }
@@ -171,7 +190,21 @@ export interface RunSnapshot {
   metrics: Metrics;
   validation: Validation | null;
 }
-export interface RunSummary { run_id: Id; parent_run_id: Id | null; parent_case_id: Id | null; snapshot_id: Id; mode: Mode; status: RunStatus; started_at: string }
+export interface RunSummary {
+  run_id: Id;
+  parent_run_id: Id | null;
+  parent_case_id: Id | null;
+  snapshot_id: Id;
+  mode: Mode;
+  status: RunStatus;
+  started_at: string;
+  // Provisional enrichment for History & Dashboard.
+  planner?: Planner | null;
+  dataset_name?: string;
+  dataset_revision?: number;
+  finished_at?: string | null;
+  verdict?: Verdict | null;
+}
 
 // ---------- Events (GET /runs/{run_id}/events) ----------
 
@@ -186,6 +219,7 @@ export interface RunEvent {
   actor_id: Id | null;
   decision_source: DecisionSource | null;
   case_id?: Id | null;
+  iteration?: number | null; // optional negotiation/solver iteration when reported by backend
   payload: Record<string, any>;
 }
 
@@ -257,8 +291,8 @@ export interface Feedback extends Omit<FeedbackRequest, 'request_id'> {
 
 // ---------- Result (GET /runs/{run_id}/result) ----------
 
-export type Verdict = 'VALID_COMPLETE' | 'INCOMPLETE' | 'INVALID' | 'UNKNOWN' | 'STOPPED' | 'FAILED' | 'UNRESOLVED_ESCALATION' | 'VALIDATION_REPORT';
-export interface ResultFile { name: string; content: string; incomplete: boolean }
+export type Verdict = 'VALID_COMPLETE' | 'INCOMPLETE' | 'INVALID' | 'UNKNOWN' | 'STOPPED' | 'FAILED' | 'TIMEOUT' | 'UNRESOLVED_ESCALATION' | 'VALIDATION_REPORT';
+export interface ResultFile { name: string; content: string; incomplete: boolean; mime_type?: string; draft?: boolean }
 export interface RunResult {
   run: RunSnapshot;
   verdict: Verdict;
@@ -267,6 +301,57 @@ export interface RunResult {
   backend_version: string;
   git_revision: string | null;
   files: ResultFile[];
+}
+
+// ---------- Provisional UI 1.1 mock extensions (manual move proposal & assistant mock) ----------
+
+export interface ManualProposalRequest {
+  request_id: string;
+  snapshot_id: Id;
+  expected_board_revision: number;
+  event_id: Id;
+  day: number;
+  period_id: number;
+  room_id: Id;
+  reason?: string;
+}
+
+export interface ManualProposalReply {
+  request_id: string;
+  outcome: 'ACCEPTED_AS_PROPOSAL' | 'REJECTED' | 'STALE_REVISION';
+  proposal_id?: Id;
+  message: string;
+  code?: string;
+  board_revision: number;
+  requires_new_dataset?: boolean;
+  mock: true;
+}
+
+export type AssistantKind = 'HARD_UNAVAILABILITY' | 'SOFT_PREFERENCE' | 'NEEDS_CLARIFICATION' | 'UNSUPPORTED';
+
+export interface AssistantParseRequest {
+  snapshot_id: Id;
+  run_id?: Id | null;
+  board_revision?: number | null;
+  text: string;
+  context_event_id?: Id | null;
+}
+
+export interface AssistantInterpretation {
+  kind: AssistantKind;
+  summary: string;
+  mock_interpretation: true;
+  pattern_id: string | null;
+  target_type?: 'ROOM' | 'COURSE' | 'EVENT' | 'TEACHER';
+  target_id?: Id;
+  target_label?: string;
+  event_ids?: Id[];
+  day?: number | null;
+  period_id?: number | null;
+  room_id?: Id | null;
+  clarification_prompt?: string;
+  next_step: 'NEEDS_NEW_DATASET' | 'FEEDBACK_FLOW' | 'CLARIFY' | 'NONE';
+  warnings: string[];
 }
 
 // ---------- Adapter interface ----------
@@ -287,6 +372,8 @@ export interface Api {
   listRuns(): Promise<RunSummary[]>;
   getRun(run_id: Id): Promise<RunSnapshot>; // GET /runs/{run_id}
   getEvents(run_id: Id, after_seq: number): Promise<RunEvent[]>; // GET /runs/{run_id}/events?after=
+  // Provisional atomic snapshot + history up to snapshot.cursor to prevent gaps between parallel requests.
+  getRunSnapshotWithHistory?(run_id: Id): Promise<{ snapshot: RunSnapshot; events: RunEvent[] }>;
   // Live stream after the given cursor. Returns an unsubscribe function.
   subscribe(run_id: Id, after_seq: number, onEvent: (e: RunEvent) => void, onDisconnect: () => void): () => void;
   sendCommand(run_id: Id, cmd: { command: 'STOP'; request_id: string }): Promise<{ accepted: boolean }>; // POST /runs/{run_id}/commands
@@ -296,4 +383,9 @@ export interface Api {
   postFeedback(run_id: Id, req: FeedbackRequest): Promise<Feedback>; // POST /runs/{run_id}/feedback
   confirmFeedback(run_id: Id, feedback_id: Id): Promise<Feedback>; // confirm the interpretation
   getResult(run_id: Id): Promise<RunResult>; // GET /runs/{run_id}/result
+  // Provisional mock-only utilities & UI 1.1 demo flows:
+  resetDemoData?(): Promise<void>;
+  simulateDisconnect?(run_id: Id): void;
+  proposeManualMove?(run_id: Id, req: ManualProposalRequest): Promise<ManualProposalReply>;
+  parseAssistantQuery?(req: AssistantParseRequest): Promise<AssistantInterpretation>;
 }

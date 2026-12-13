@@ -1,28 +1,36 @@
-// In-browser mock backend. Implements the same `Api` interface as the future real adapter.
-// Keeps its state in sessionStorage so it survives a page reload (view recovery, AC05/AC11).
-// Texts returned here are Czech on purpose: they stand in for content a backend would send.
+// In-browser mock backend (UI 1.1 Mock MVP). Implements the `Api` interface.
+// Keeps state in versioned safe storage (cfai.mock) so it survives a page reload in the same tab.
+// Texts returned here are Czech on purpose: they stand in for content a future backend would send.
+import { parseMockAssistantQuery } from '../../assistant/parser';
+import { buildScheduleCsv, CSV_MIME } from '../../export/csv';
 import { label } from '../../i18n';
 import { applyEvent } from '../../run/reducer';
+import { evaluateSettingsPolicy, loadDemoSettings } from '../../settings/model';
+import { safeSha256 } from '../../utils/crypto';
+import { readVersioned, removeStoredKey, writeVersioned, type StorageLike } from '../../utils/storage';
 import {
   ApiError, TERMINAL,
   type Api, type Capabilities, type CaseDossier, type Dataset, type DecisionReply, type Feedback, type GateId, type GateState,
-  type Id, type ImportReport, type Issue, type ResultFile, type RunConfig, type RunEvent, type RunResult, type RunSnapshot, type Verdict,
+  type Id, type ImportReport, type Issue, type ManualProposalReply, type ManualProposalRequest, type ResultFile,
+  type RunConfig, type RunEvent, type RunResult, type RunSnapshot, type Verdict,
 } from '../types';
-import { buildDataset, labDossier, REJECT_ISSUES, SCENARIO_LABELS, validate, type ScenarioId } from './fixture';
+import { buildDataset, DEMO_RUN_SCENARIOS, labDossier, REJECT_ISSUES, SCENARIO_LABELS, validate, type ScenarioId } from './fixture';
 import { afterDecision, runScript, stopSteps, type Step } from './scripts';
 
-interface ImportRec { started: number; scenario: ScenarioId; file_name: string; hash: string; snapshot_id: Id }
+interface ImportRec { started: number; scenario: ScenarioId; file_name: string; hash: string; hash_available: boolean; snapshot_id: Id }
 interface RunRec { snapshot: RunSnapshot; log: RunEvent[]; queue: Step[]; dossiers: Record<Id, CaseDossier> }
 interface MockState { n: number; imports: Record<Id, ImportRec>; runs: Record<Id, RunRec>; feedback: Feedback[]; replies: Record<string, any> }
 
-type Store = Pick<Storage, 'getItem' | 'setItem'>;
-const KEY = 'cfai.mock';
+type Store = StorageLike;
+export const MOCK_STORAGE_KEY = 'cfai.mock';
+const MOCK_STORAGE_VERSION = 1;
 const GATES: GateId[] = ['G0', 'G1', 'G2', 'G3', 'G4', 'G5', 'G6'];
-const BACKEND_VERSION = 'mock-0.1';
+const BACKEND_VERSION = 'mock-1.1';
 
 export async function sha256(text: string): Promise<string> {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  const res = await safeSha256(text);
+  if (!res.ok) throw new Error(res.reason);
+  return res.hash;
 }
 
 const CAPS: Capabilities = {
@@ -35,14 +43,51 @@ const CAPS: Capabilities = {
   penalize_changes: true,
   time_budget_s: { min: 10, max: 3600, default: 120 },
   mock_scenarios: SCENARIO_LABELS,
+  demo_run_scenarios: DEMO_RUN_SCENARIOS,
+  method_profiles: [
+    { id: 'multiagent-rule-demo', label: 'Víceagentní pravidlový (DEMO)', supported: true },
+    { id: 'multiagent-llm-demo', label: 'Víceagentní LLM-asistovaný (DEMO konfigurace)', supported: true },
+    { id: 'centralized-cpsat-demo', label: 'Centralizovaný CP-SAT (DEMO)', supported: true },
+    { id: 'independent-baseline', label: 'Nezávislá baseline (nepodporováno v mocku)', supported: false, reason: 'Vyžaduje skutečný benchmarkový engine mimo mock režim.' },
+  ],
+  soft_weight_controls: [
+    { id: 'travel', label: 'Penalizace přesunů mezi budovami', supported: false, reason: 'Cestovní matice není součástí aktuálního demo datasetu.' },
+    { id: 'gaps', label: 'Minimalizace mezer v rozvrhu', supported: false, reason: 'Demo přehrávání neoptimalizuje mezery v rozvrhu.' },
+  ],
+  supports_seed: true,
+  supports_conflict_limit: true,
+  supports_manual_proposal: true,
+  supports_assistant_mock: true,
 };
 
-export function createMockApi(opts: { storage?: Store; speed?: number } = {}): Api {
-  const storage = opts.storage;
+function emptyState(): MockState {
+  return { n: 0, imports: {}, runs: {}, feedback: [], replies: {} };
+}
+
+function migrateLegacyMockState(raw: unknown): MockState | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Partial<MockState>;
+  if (typeof obj.n === 'number' && obj.imports && obj.runs && Array.isArray(obj.feedback) && obj.replies) {
+    return { n: obj.n, imports: obj.imports, runs: obj.runs, feedback: obj.feedback, replies: obj.replies };
+  }
+  return null;
+}
+
+interface SubscriptionEntry {
+  onEvent: (e: RunEvent) => void;
+  onDisconnect: () => void;
+}
+
+export function createMockApi(opts: { storage?: Store | null; speed?: number; crypto?: Crypto } = {}): Api {
+  const storage = opts.storage ?? null;
   const speed = opts.speed ?? 1;
-  const st: MockState = JSON.parse(storage?.getItem(KEY) ?? 'null') ?? { n: 0, imports: {}, runs: {}, feedback: [], replies: {} };
-  const save = () => storage?.setItem(KEY, JSON.stringify(st));
-  const subs = new Map<Id, Set<(e: RunEvent) => void>>();
+  const cryptoObj = opts.crypto;
+
+  const loaded = readVersioned<MockState>(storage, MOCK_STORAGE_KEY, MOCK_STORAGE_VERSION, emptyState(), migrateLegacyMockState);
+  let st: MockState = loaded.value;
+  const save = () => writeVersioned(storage, MOCK_STORAGE_KEY, MOCK_STORAGE_VERSION, st);
+
+  const subs = new Map<Id, Set<SubscriptionEntry>>();
   const timers = new Map<Id, ReturnType<typeof setTimeout>>();
   const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 
@@ -57,7 +102,29 @@ export function createMockApi(opts: { storage?: Store; speed?: number } = {}): A
     return r;
   };
 
+  function computeVerdict(snap: RunSnapshot, validation: RunResult['validation']): Verdict {
+    const complete = validation.missing_event_ids.length === 0;
+    if (snap.status === 'STOPPED') return 'STOPPED';
+    if (snap.status === 'TIMEOUT') return 'TIMEOUT';
+    if (snap.status === 'FAILED') return 'FAILED';
+    if (snap.config.mode === 'validate_existing') return 'VALIDATION_REPORT';
+    if (snap.conflicts.some(c => c.escalated && c.status !== 'RESOLVED')) return 'UNRESOLVED_ESCALATION';
+    if (!complete) return 'INCOMPLETE';
+    if (validation.hard_violations.length) return 'INVALID';
+    if (validation.independent_replay === 'PASSED') return 'VALID_COMPLETE';
+    return 'UNKNOWN';
+  }
+
+  function triggerDisconnect(run_id: Id) {
+    const entries = [...(subs.get(run_id) ?? [])];
+    entries.forEach(entry => entry.onDisconnect());
+  }
+
   function emit(rec: RunRec, step: Step) {
+    if (step.type === '@DISCONNECT') {
+      triggerDisconnect(rec.snapshot.run_id);
+      return;
+    }
     const { bump, delay, ...rest } = step;
     const snap = rec.snapshot;
     const e: RunEvent = {
@@ -83,12 +150,17 @@ export function createMockApi(opts: { storage?: Store; speed?: number } = {}): A
       if (d) d.state = e.payload.state;
       if (d && e.payload.state === 'REJECTED') dos.alternatives.forEach(alt => alt.alternative_id === d.alternative_id && (alt.verification = 'FAILED'));
     }
-    if (e.type === 'RUN_STATUS' && e.payload.status === 'FINISHED')
-      st.feedback.forEach(f => {
-        if (snap.config.feedback_ids?.includes(f.feedback_id)) Object.assign(f, { status: 'NOT_APPLIED', outcome_reason: 'Demo režim měkké preference nevyhodnocuje. Připomínka je předána, ale nebyla použita.' });
-      });
+    if (e.type === 'RUN_STATUS' && TERMINAL.includes(e.payload.status)) {
+      if (e.payload.status === 'FINISHED') {
+        st.feedback.forEach(f => {
+          if (snap.config.feedback_ids?.includes(f.feedback_id)) {
+            Object.assign(f, { status: 'NOT_APPLIED', outcome_reason: 'Demo režim měkké preference nevyhodnocuje. Připomínka je předána, ale nebyla použita.' });
+          }
+        });
+      }
+    }
     save();
-    subs.get(snap.run_id)?.forEach(cb => cb(e));
+    subs.get(snap.run_id)?.forEach(entry => entry.onEvent(clone(e)));
   }
 
   function pump(rec: RunRec) {
@@ -114,27 +186,71 @@ export function createMockApi(opts: { storage?: Store; speed?: number } = {}): A
     save();
     pump(rec);
   };
-  Object.values(st.runs).forEach(pump); // continue the replay after a reload
+  Object.values(st.runs).forEach(pump); // continue replay after a reload in the same session
 
   function preflight(ds: Dataset, cfg: RunConfig): Issue[] {
     const out: Issue[] = [];
     const ex = ds.existing_schedule;
     const locked = ex?.assignments.filter(x => x.locked) ?? [];
     if (!CAPS.modes.includes(cfg.mode)) out.push({ code: 'UNSUPPORTED_MODE', message: 'Systém tento režim nepodporuje.', severity: 'ERROR' });
-    if (cfg.mode === 'fresh' && locked.length)
+    if (cfg.mode !== 'validate_existing' && !cfg.planner) {
+      out.push({ code: 'PLANNER_REQUIRED', message: 'Pro plánování musí být vybrán podporovaný plánovač.', severity: 'ERROR' });
+    }
+    if (cfg.mode !== 'validate_existing' && cfg.planner && !CAPS.planners.includes(cfg.planner)) {
+      out.push({ code: 'UNSUPPORTED_PLANNER', message: `Plánovač ${cfg.planner} není podporován.`, severity: 'ERROR' });
+    }
+    if (cfg.mode !== 'validate_existing' && cfg.time_budget_s != null && CAPS.time_budget_s) {
+      if (!Number.isInteger(cfg.time_budget_s) || cfg.time_budget_s < CAPS.time_budget_s.min || cfg.time_budget_s > CAPS.time_budget_s.max) {
+        out.push({
+          code: 'INVALID_TIME_BUDGET',
+          message: `Časový rozpočet musí být celé číslo v rozsahu ${CAPS.time_budget_s.min}–${CAPS.time_budget_s.max} s.`,
+          severity: 'ERROR',
+        });
+      }
+    }
+    if (cfg.seed != null && (!Number.isInteger(cfg.seed) || cfg.seed < 0 || cfg.seed > 2147483647)) {
+      out.push({ code: 'INVALID_SEED', message: 'Seed musí být nezáporné celé číslo.', severity: 'ERROR' });
+    }
+    if (cfg.max_conflict_attempts != null && (!Number.isInteger(cfg.max_conflict_attempts) || cfg.max_conflict_attempts < 1 || cfg.max_conflict_attempts > 20)) {
+      out.push({ code: 'INVALID_CONFLICT_LIMIT', message: 'Limit opakovaných konfliktů musí být v rozsahu 1–20.', severity: 'ERROR' });
+    }
+    if (cfg.method_profile) {
+      const mp = CAPS.method_profiles?.find(x => x.id === cfg.method_profile);
+      if (mp && !mp.supported) {
+        out.push({ code: 'UNSUPPORTED_METHOD_PROFILE', message: mp.reason ?? 'Vybraný profil metody není v mock režimu podporován.', severity: 'ERROR' });
+      }
+      if (cfg.method_profile === 'multiagent-llm-demo') {
+        const settings = loadDemoSettings(storage);
+        const policyIssues = evaluateSettingsPolicy(settings, {
+          providerId: cfg.provider_profile_id ?? undefined,
+          temperature: cfg.decision_temperature ?? settings.decision_temperature,
+          requiresLlm: true,
+        });
+        for (const pi of policyIssues) {
+          if (pi.severity === 'ERROR') {
+            out.push({ code: pi.code, message: pi.message, severity: 'ERROR' });
+          }
+        }
+      }
+    }
+    if (cfg.mode === 'fresh' && locked.length) {
       out.push({ code: 'FRESH_WITH_HARD_LOCKS', message: `Vstup obsahuje tvrdé zámky (${locked.length}). Nový rozvrh s nimi nelze spustit.`, severity: 'ERROR', file: 'existing_schedule.json' });
-    if (cfg.mode !== 'fresh' && !ex) out.push({ code: 'EXISTING_SCHEDULE_REQUIRED', message: 'Režim vyžaduje existující rozvrh (existing_schedule.json).', severity: 'ERROR' });
-    if (cfg.mode === 'replan')
+    }
+    if (cfg.mode !== 'fresh' && !ex) {
+      out.push({ code: 'EXISTING_SCHEDULE_REQUIRED', message: 'Režim vyžaduje existující rozvrh (existing_schedule.json).', severity: 'ERROR' });
+    }
+    if (cfg.mode === 'replan') {
       locked.forEach((x, i) =>
         locked.slice(i + 1).forEach(y => {
-          if (x.day === y.day && x.period_id === y.period_id && x.room_id === y.room_id)
+          if (x.day === y.day && x.period_id === y.period_id && x.room_id === y.room_id) {
             out.push({ code: 'CONFLICTING_HARD_LOCKS', message: `Tvrdé zámky ${x.event_id} a ${y.event_id} si odporují. Opravte vstup mimo UI a importujte novou revizi.`, severity: 'ERROR', file: 'existing_schedule.json', entity_id: x.event_id });
+          }
         }),
       );
+    }
     return out;
   }
 
-  // A decision is accepted only while the run itself waits for it and no earlier decision is still being processed.
   const decidable = (rec: RunRec, case_id: Id) =>
     rec.snapshot.status === 'WAITING_FOR_HUMAN' &&
     rec.snapshot.conflicts.find(x => x.case_id === case_id)?.status === 'WAITING_FOR_HUMAN' &&
@@ -146,26 +262,34 @@ export function createMockApi(opts: { storage?: Store; speed?: number } = {}): A
     const incomplete = verdict !== 'VALID_COMPLETE';
     const json = (x: unknown) => JSON.stringify(x, null, 2);
     const report = json({ run_id: snap.run_id, mode: snap.config.mode, config: snap.config, verdict, validation, metrics: snap.metrics, mock: true });
-    if (snap.config.mode === 'validate_existing') return [{ name: 'validation_report.json', content: report, incomplete: false }];
+    if (snap.config.mode === 'validate_existing') {
+      return [{ name: 'validation_report.json', content: report, incomplete: false, mime_type: 'application/json;charset=utf-8', draft: false }];
+    }
     const schedule = json({ format_version: ds.format_version, assignments: Object.values(snap.board), unassigned_event_ids: validation.missing_event_ids });
+    const csv = buildScheduleCsv(ds, snap.board, { verdict, validation, mock: true });
+    const hashRes = await safeSha256(schedule, cryptoObj);
+    const imp = Object.values(st.imports).find(i => i.snapshot_id === snap.snapshot_id);
     const manifest = json({
       format_version: ds.format_version,
       run_id: snap.run_id,
       parent_run_id: snap.parent_run_id,
-      input_manifest_sha256: ds.manifest_hash,
-      schedule_sha256: await sha256(schedule),
+      input_manifest_sha256: imp && !imp.hash_available ? null : ds.manifest_hash,
+      schedule_sha256: hashRes.ok ? hashRes.hash : null,
+      checksum_status: hashRes.ok ? 'COMPUTED' : 'UNAVAILABLE_INSECURE_CONTEXT',
       mode: snap.config.mode,
       complete: validation.missing_event_ids.length === 0,
-      valid: verdict === 'VALID_COMPLETE',
+      valid: verdict === 'VALID_COMPLETE' && validation.independent_replay === 'PASSED' && validation.hard_violations.length === 0 && validation.missing_event_ids.length === 0,
+      draft: incomplete,
       backend_version: BACKEND_VERSION,
       git_revision: null,
       created_at: snap.finished_at,
       mock: true,
     });
     return [
-      { name: 'schedule.json', content: schedule, incomplete },
-      { name: 'result_manifest.json', content: manifest, incomplete },
-      { name: 'report.json', content: report, incomplete },
+      { name: 'schedule.csv', content: csv.content, incomplete, mime_type: CSV_MIME, draft: csv.isDraft },
+      { name: 'schedule.json', content: schedule, incomplete, mime_type: 'application/json;charset=utf-8', draft: incomplete },
+      { name: 'result_manifest.json', content: manifest, incomplete, mime_type: 'application/json;charset=utf-8', draft: incomplete },
+      { name: 'report.json', content: report, incomplete, mime_type: 'application/json;charset=utf-8', draft: incomplete },
     ];
   }
 
@@ -177,8 +301,16 @@ export function createMockApi(opts: { storage?: Store; speed?: number } = {}): A
     async importDataset(req) {
       const id = `imp-${++st.n}`;
       const scenario = (SCENARIO_LABELS.find(x => x.id === req.mock_scenario)?.id ?? 'valid') as ScenarioId;
-      const hash = await sha256(JSON.stringify(buildDataset(scenario, '', '')));
-      st.imports[id] = { started: Date.now(), scenario, file_name: req.files[0]?.name ?? 'ukázkový dataset', hash, snapshot_id: `snap-${id}` };
+      const hashRes = await safeSha256(JSON.stringify(buildDataset(scenario, '', '')), cryptoObj);
+      const hash = hashRes.ok ? hashRes.hash : 'SHA256_NEDOSTUPNY_NEZABEZPECENY_KONTEXT';
+      st.imports[id] = {
+        started: Date.now(),
+        scenario,
+        file_name: req.files[0]?.name ?? 'ukázkový dataset',
+        hash,
+        hash_available: hashRes.ok,
+        snapshot_id: `snap-${id}`,
+      };
       save();
       return { import_id: id };
     },
@@ -186,21 +318,25 @@ export function createMockApi(opts: { storage?: Store; speed?: number } = {}): A
     async getImport(import_id) {
       const imp = st.imports[import_id];
       if (!imp) throw new ApiError('UNKNOWN_IMPORT', `Import ${import_id} neexistuje.`);
-      const done = speed ? Math.floor((Date.now() - imp.started) / (320 * speed)) : 7; // number of finished gates
+      const done = speed ? Math.floor((Date.now() - imp.started) / (320 * speed)) : 7;
       const failAt = imp.scenario === 'rejected' ? 3 : -1;
       const finished = done >= (failAt >= 0 ? failAt + 1 : 6);
       const gates = GATES.map((gate, i): { gate: GateId; state: GateState } => {
         let state: GateState = i < done ? 'PASSED' : i === done ? 'RUNNING' : 'PENDING';
-        if (i === 6) state = 'NOT_EVALUATED'; // G6 only after the mode is chosen
+        if (i === 6) state = 'NOT_EVALUATED';
         else if (failAt >= 0 && i === failAt && i < done) state = 'FAILED';
         else if (failAt >= 0 && i > failAt) state = finished ? 'SKIPPED' : 'PENDING';
-        else if (i === 5 && state === 'PASSED' && imp.scenario !== 'locked-conflict') state = 'SKIPPED'; // solvability not tested
+        else if (i === 5 && state === 'PASSED' && imp.scenario !== 'locked-conflict') state = 'SKIPPED';
         return { gate, state };
       });
       const status: ImportReport['status'] = !finished ? 'VALIDATING' : failAt >= 0 ? 'REJECTED' : 'ACCEPTED';
-      const issues: Issue[] = !finished ? [] : failAt >= 0 ? REJECT_ISSUES : imp.scenario === 'locked-conflict'
-        ? [{ code: 'CONFLICTING_HARD_LOCKS', message: 'Tvrdé zámky E:L a E:M obsazují stejnou místnost ve stejném čase. Přeplánování je prokazatelně neřešitelné.', severity: 'WARNING', file: 'existing_schedule.json', entity_id: 'E:L' }]
-        : [];
+      const issues: Issue[] = !finished
+        ? []
+        : failAt >= 0
+          ? REJECT_ISSUES
+          : imp.scenario === 'locked-conflict'
+            ? [{ code: 'CONFLICTING_HARD_LOCKS', message: 'Tvrdé zámky E:L a E:M obsazují stejnou místnost ve stejném čase. Přeplánování je prokazatelně neřešitelné.', severity: 'WARNING', file: 'existing_schedule.json', entity_id: 'E:L' }]
+            : [];
       return { import_id, file_name: imp.file_name, status, gates, issues, snapshot_id: status === 'ACCEPTED' ? imp.snapshot_id : null, mock: true };
     },
 
@@ -215,7 +351,7 @@ export function createMockApi(opts: { storage?: Store; speed?: number } = {}): A
 
     async startRun(snapshot_id, config, request_id) {
       const key = `run:${request_id}`;
-      if (st.replies[key]) return st.replies[key]; // idempotent: a double submit does not create two runs
+      if (st.replies[key]) return st.replies[key];
       const ds = dataset(snapshot_id);
       const blocking = preflight(ds, config);
       if (blocking.length) throw new ApiError('RUN_BLOCKED', 'Běh nelze spustit.', blocking);
@@ -224,6 +360,10 @@ export function createMockApi(opts: { storage?: Store; speed?: number } = {}): A
       const multi = planning && config.planner === 'multiagent';
       const n = (x: number | null) => (planning ? x : null);
       const board = config.mode === 'fresh' ? {} : boardOf(ds);
+      const policyLabel =
+        config.method_profile === 'multiagent-llm-demo'
+          ? 'LLM-asistovaný profil (DEMO konfigurace, bez reálné inference)'
+          : 'Přehrávaný scénář (demo)';
       const rec: RunRec = {
         snapshot: {
           run_id,
@@ -242,7 +382,7 @@ export function createMockApi(opts: { storage?: Store; speed?: number } = {}): A
           board,
           reference: config.mode === 'replan' ? board : null,
           proposals: [],
-          agents: multi ? ds.agents.map(x => ({ agent_id: x.agent_id, state: 'IDLE', action: null, policy: 'Přehrávaný scénář (demo)' })) : [],
+          agents: multi ? ds.agents.map(x => ({ agent_id: x.agent_id, state: 'IDLE', action: null, policy: policyLabel })) : [],
           conflicts: [],
           metrics: { solver_ops: n(0), offers: multi ? 0 : null, vetoes: multi ? 0 : null, agreements: multi ? 0 : null, llm_calls: null, llm_tokens: null, llm_latency_ms: null, budget_remaining_s: null },
           validation: null,
@@ -259,9 +399,36 @@ export function createMockApi(opts: { storage?: Store; speed?: number } = {}): A
     },
 
     async listRuns() {
-      return Object.values(st.runs).map(({ snapshot: s }) => ({
-        run_id: s.run_id, parent_run_id: s.parent_run_id, parent_case_id: s.parent_case_id, snapshot_id: s.snapshot_id, mode: s.config.mode, status: s.status, started_at: s.started_at,
-      }));
+      return Object.values(st.runs).map(({ snapshot: s }) => {
+        let dsName: string | undefined;
+        let dsRev: number | undefined;
+        let verdict: Verdict | null = null;
+        try {
+          const ds = dataset(s.snapshot_id);
+          dsName = ds.name;
+          dsRev = ds.revision;
+          if (TERMINAL.includes(s.status)) {
+            const v = s.validation ?? validate(ds, s.board, 'NOT_RUN');
+            verdict = computeVerdict(s, v);
+          }
+        } catch {
+          // Keep summary resilient if snapshot metadata is unavailable.
+        }
+        return {
+          run_id: s.run_id,
+          parent_run_id: s.parent_run_id,
+          parent_case_id: s.parent_case_id,
+          snapshot_id: s.snapshot_id,
+          mode: s.config.mode,
+          planner: s.config.planner,
+          status: s.status,
+          started_at: s.started_at,
+          finished_at: s.finished_at,
+          dataset_name: dsName,
+          dataset_revision: dsRev,
+          verdict,
+        };
+      });
     },
 
     async getRun(run_id) {
@@ -272,17 +439,31 @@ export function createMockApi(opts: { storage?: Store; speed?: number } = {}): A
       return clone(run(run_id).log.filter(e => e.seq > after_seq));
     },
 
-    subscribe(run_id, after_seq, onEvent) {
+    async getRunSnapshotWithHistory(run_id) {
+      const rec = run(run_id);
+      const snapshot = clone(rec.snapshot);
+      const events = clone(rec.log.filter(e => e.seq <= snapshot.cursor));
+      return { snapshot, events };
+    },
+
+    subscribe(run_id, after_seq, onEvent, onDisconnect) {
       const backlog = clone(run(run_id).log.filter(e => e.seq > after_seq));
       let active = true;
-      const cb = (e: RunEvent) => active && onEvent(clone(e));
-      queueMicrotask(() => backlog.forEach(cb));
+      const entry: SubscriptionEntry = {
+        onEvent: (e: RunEvent) => active && onEvent(clone(e)),
+        onDisconnect: () => active && onDisconnect(),
+      };
+      queueMicrotask(() => backlog.forEach(entry.onEvent));
       if (!subs.has(run_id)) subs.set(run_id, new Set());
-      subs.get(run_id)!.add(cb);
+      subs.get(run_id)!.add(entry);
       return () => {
         active = false;
-        subs.get(run_id)?.delete(cb);
+        subs.get(run_id)?.delete(entry);
       };
+    },
+
+    simulateDisconnect(run_id) {
+      triggerDisconnect(run_id);
     },
 
     async sendCommand(run_id, cmd) {
@@ -291,7 +472,7 @@ export function createMockApi(opts: { storage?: Store; speed?: number } = {}): A
       if (TERMINAL.includes(rec.snapshot.status) || rec.snapshot.status === 'STOPPING') throw new ApiError('RUN_NOT_ACTIVE', 'Běh už neběží.');
       st.replies[`cmd:${cmd.request_id}`] = true;
       enqueue(rec, stopSteps(), true);
-      return { accepted: true }; // acknowledges the request, not its completion
+      return { accepted: true };
     },
 
     async getCase(run_id, case_id) {
@@ -309,7 +490,7 @@ export function createMockApi(opts: { storage?: Store; speed?: number } = {}): A
 
     async decide(run_id, case_id, d) {
       const key = `decision:${d.request_id}`;
-      if (st.replies[key]) return st.replies[key]; // idempotent by request_id
+      if (st.replies[key]) return st.replies[key];
       const rec = run(run_id);
       const snap = rec.snapshot;
       const dos = rec.dossiers[case_id];
@@ -347,7 +528,7 @@ export function createMockApi(opts: { storage?: Store; speed?: number } = {}): A
           decision.state = 'APPLIED';
           enqueue(rec, stopSteps(), true);
           return reply('ACCEPTED', 'Běh se zastavuje.');
-        default: // ADD_PREFERENCE, KEEP_OPEN
+        default:
           decision.state = 'APPLIED';
           return reply('ACCEPTED', 'Uloženo k případu. Rozvrh se nemění.');
       }
@@ -403,17 +584,89 @@ export function createMockApi(opts: { storage?: Store; speed?: number } = {}): A
       if (!TERMINAL.includes(snap.status)) throw new ApiError('RESULT_NOT_READY', 'Běh ještě neskončil.');
       const ds = dataset(snap.snapshot_id);
       const validation = snap.validation ?? validate(ds, snap.board, 'NOT_RUN');
-      const complete = validation.missing_event_ids.length === 0;
-      const verdict: Verdict =
-        snap.status === 'STOPPED' ? 'STOPPED'
-        : snap.status === 'FAILED' ? 'FAILED'
-        : snap.config.mode === 'validate_existing' ? 'VALIDATION_REPORT'
-        : snap.conflicts.some(c => c.escalated && c.status !== 'RESOLVED') ? 'UNRESOLVED_ESCALATION'
-        : !complete ? 'INCOMPLETE'
-        : validation.hard_violations.length ? 'INVALID'
-        : validation.independent_replay === 'PASSED' ? 'VALID_COMPLETE'
-        : 'UNKNOWN';
+      const verdict = computeVerdict(snap, validation);
       return { run: clone(snap), verdict, validation, soft_metrics: null, backend_version: BACKEND_VERSION, git_revision: null, files: await files(snap, ds, verdict, validation) };
+    },
+
+    async proposeManualMove(run_id: Id, req: ManualProposalRequest): Promise<ManualProposalReply> {
+      const key = `proposal:${req.request_id}`;
+      if (st.replies[key]) return st.replies[key];
+      const rec = run(run_id);
+      const snap = rec.snapshot;
+      const ds = dataset(snap.snapshot_id);
+      const reply = (res: Omit<ManualProposalReply, 'request_id' | 'board_revision' | 'mock'>): ManualProposalReply => {
+        const out: ManualProposalReply = { request_id: req.request_id, board_revision: snap.board_revision, mock: true, ...res };
+        st.replies[key] = out;
+        save();
+        return out;
+      };
+
+      if (req.snapshot_id !== snap.snapshot_id) {
+        return reply({ outcome: 'REJECTED', code: 'SNAPSHOT_MISMATCH', message: 'Návrh přesunu odkazuje na jiný snímek dat než vybraný běh.' });
+      }
+      if (req.expected_board_revision !== snap.board_revision) {
+        return reply({
+          outcome: 'STALE_REVISION',
+          code: 'STALE_REVISION',
+          message: `Revize rozvrhu se změnila (očekávána ${req.expected_board_revision}, aktuální ${snap.board_revision}). Obnovte kontext před odesláním návrhu.`,
+        });
+      }
+      const ev = ds.events.find(e => e.event_id === req.event_id);
+      if (!ev) return reply({ outcome: 'REJECTED', code: 'UNKNOWN_EVENT_ID', message: `Událost ${req.event_id} v datasetu neexistuje.` });
+      const current = snap.board[req.event_id];
+      if (current?.locked) {
+        return reply({
+          outcome: 'REJECTED',
+          code: 'HARD_LOCK_FORBIDDEN',
+          requires_new_dataset: true,
+          message: `Událost ${req.event_id} má importovaný tvrdý zámek (H11). Nelze ji přesunout z UI — připravte novou revizi vstupního datasetu.`,
+        });
+      }
+      if (!ds.calendar.days.includes(req.day)) {
+        return reply({ outcome: 'REJECTED', code: 'UNKNOWN_DAY', message: `Den ${req.day} není v kalendáři datasetu.` });
+      }
+      if (!ds.calendar.periods.some(p => p.period_id === req.period_id)) {
+        return reply({ outcome: 'REJECTED', code: 'UNKNOWN_PERIOD', message: `Perioda ${req.period_id} není v kalendáři datasetu.` });
+      }
+      const room = ds.rooms.find(r => r.room_id === req.room_id);
+      if (!room) {
+        return reply({ outcome: 'REJECTED', code: 'UNKNOWN_ROOM_ID', message: `Místnost ${req.room_id} v datasetu neexistuje.` });
+      }
+      const sec = ds.sections.find(s => s.section_id === ev.section_id);
+      if (sec && sec.enrolled > room.capacity) {
+        return reply({
+          outcome: 'REJECTED',
+          code: 'CAPACITY_EXCEEDED',
+          message: `Místnost ${room.name} má kapacitu ${room.capacity}, ale sekce má ${sec.enrolled} zapsaných studentů.`,
+        });
+      }
+      if (sec && sec.allowed_room_ids.length > 0 && !sec.allowed_room_ids.includes(room.room_id)) {
+        return reply({
+          outcome: 'REJECTED',
+          code: 'ROOM_NOT_ALLOWED',
+          message: `Místnost ${room.name} není mezi povolenými místnostmi sekce ${sec.section_id}.`,
+        });
+      }
+      // IMPORTANT: Manual move is NEVER committed to snap.board directly!
+      const proposal_id = `manual-prop-${++st.n}`;
+      return reply({
+        outcome: 'ACCEPTED_AS_PROPOSAL',
+        proposal_id,
+        message: `Návrh ${proposal_id} byl zaznamenán jako neaplikovaný návrh (MOCK). Potvrzený rozvrh se nezměnil — k aplikaci je nutná autoritativní validace/přeplánování.`,
+      });
+    },
+
+    async parseAssistantQuery(req) {
+      const ds = dataset(req.snapshot_id);
+      return parseMockAssistantQuery(req.text, ds, req.context_event_id);
+    },
+
+    async resetDemoData() {
+      timers.forEach(t => clearTimeout(t));
+      timers.clear();
+      subs.clear();
+      st = emptyState();
+      removeStoredKey(storage, MOCK_STORAGE_KEY);
     },
   };
 }

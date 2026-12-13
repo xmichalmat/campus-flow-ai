@@ -1,11 +1,11 @@
-// Screen A: dataset import, validation gates, overview of the accepted data (spec §3).
+// Screen A: dataset import, validation gates, read-only entity browser and existing schedule preview (M01, M04).
 import { ArrowRight, CheckCircle, CircleDashed, CircleNotch, DownloadSimple, FolderOpen, MinusCircle, UploadSimple, XCircle } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import type { Dataset, GateState, Issue } from '../api/types';
 import { Schedule } from '../components/Schedule';
-import { index } from '../components/scheduleModel';
-import { Badge, Dl, download, ICON, Notice, Panel, TableScroll, usePaged, type Tone } from '../components/ui';
-import { keys, label, t } from '../i18n';
+import { days, index, rows } from '../components/scheduleModel';
+import { Badge, Dl, download, ICON, Notice, Panel, TableScroll, usePaged, val, type Tone } from '../components/ui';
+import { DAY, fmtMin, keys, label, t } from '../i18n';
 import { importDataset, isActive, useStore } from '../store';
 
 const GATE_UI: Record<GateState, { tone: Tone; Icon: typeof CheckCircle }> = {
@@ -43,40 +43,157 @@ export function IssueTable({ issues }: { issues: Issue[] }) {
   );
 }
 
-type EntityKind = 'components' | 'sections' | 'groups' | 'rooms' | 'teachers';
-const ENTITY: EntityKind[] = ['components', 'sections', 'groups', 'rooms', 'teachers'];
+type EntityKind = 'components' | 'courses' | 'sections' | 'events' | 'groups' | 'buildings' | 'rooms' | 'teachers' | 'agents' | 'calendar';
+const ENTITY: EntityKind[] = ['components', 'courses', 'sections', 'events', 'groups', 'buildings', 'rooms', 'teachers', 'agents', 'calendar'];
 
-function Browser({ ds }: { ds: Dataset }) {
+export function Browser({ ds }: { ds: Dataset }) {
   const ix = useMemo(() => index(ds), [ds]);
   const [kind, setKind] = useState<EntityKind>('components');
   const [q, setQ] = useState('');
   const tx = t.datasets;
   const col = tx.columns;
-  const hit = (...xs: (string | null | undefined)[]) => xs.join(' ').toLocaleLowerCase(t.common.lang).includes(q.trim().toLocaleLowerCase(t.common.lang));
-  let head: string[] = [];
-  let body: (string | number)[][] = [];
-  if (kind === 'sections') {
-    head = [col.id, col.component, col.section, col.enrolled, col.allowedRooms];
-    body = ds.sections.filter(x => hit(x.section_id, x.name, ix.components.get(x.component_id)?.name, ...x.allowed_room_ids.map(r => ix.rooms.get(r)?.name))).map(x => {
-      const c = ix.components.get(x.component_id);
-      return [x.section_id, [c?.name, c?.activity].filter(Boolean).join(', '), x.name, x.enrolled, x.allowed_room_ids.join(', ') || tx.noRoomRestriction];
-    });
-  } else if (kind === 'groups') {
-    head = [col.id, col.name, col.students];
-    body = ds.groups.filter(x => hit(x.group_id, x.name)).map(x => [x.group_id, x.name, x.student_count]);
-  } else if (kind === 'rooms') {
-    head = [col.id, col.name, col.building, col.capacity];
-    body = ds.rooms.filter(x => hit(x.room_id, x.name, ix.buildings.get(x.building_id)?.name)).map(x => [x.room_id, x.name, ix.buildings.get(x.building_id)?.name ?? x.building_id, x.capacity]);
-  } else if (kind === 'teachers') {
-    head = [col.id, col.teacherName];
-    body = ds.teachers.filter(x => hit(x.teacher_id, x.name)).map(x => [x.teacher_id, x.name]);
-  }
-  const comps = ds.components.filter(c =>
-    hit(c.component_id, c.name, c.activity, c.owner_agent_id, ix.agents.get(c.owner_agent_id)?.topic, ...c.teacher_ids.map(id => ix.teachers.get(id)?.name), ...c.memberships.map(m => ix.groups.get(m.group_id)?.name)),
-  );
-  const empty = kind === 'components' ? comps.length === 0 : body.length === 0;
-  const [compPage, moreComps] = usePaged(comps);
-  const [bodyPage, moreRows] = usePaged(body);
+  const needle = q.trim().toLocaleLowerCase(t.common.lang);
+
+  const filteredComponents = useMemo(() => {
+    if (kind !== 'components') return [];
+    const hit = (...xs: (string | null | undefined)[]) =>
+      !needle || xs.join(' ').toLocaleLowerCase(t.common.lang).includes(needle);
+    return ds.components.filter(c =>
+      hit(
+        c.component_id,
+        c.course_id,
+        ix.courses.get(c.course_id)?.name,
+        c.name,
+        c.activity,
+        c.owner_agent_id,
+        ix.agents.get(c.owner_agent_id)?.topic,
+        ...c.teacher_ids.map(id => ix.teachers.get(id)?.name),
+        ...c.memberships.map(m => ix.groups.get(m.group_id)?.name),
+      ),
+    );
+  }, [ds.components, ix, kind, needle]);
+
+  const tableData = useMemo(() => {
+    if (kind === 'components') return { head: [] as string[], body: [] as (string | number)[][] };
+    const hit = (...xs: (string | number | null | undefined)[]) =>
+      !needle || xs.join(' ').toLocaleLowerCase(t.common.lang).includes(needle);
+
+    if (kind === 'courses') {
+      return {
+        head: [col.id, col.name, col.parentCourse, col.component],
+        body: ds.courses
+          .filter(c => hit(c.course_id, c.name, c.parent_course_id))
+          .map(c => [
+            c.course_id,
+            c.name,
+            c.parent_course_id ?? '—',
+            ds.components.filter(k => k.course_id === c.course_id).length,
+          ]),
+      };
+    }
+    if (kind === 'sections') {
+      return {
+        head: [col.id, col.component, col.section, col.enrolled, col.allowedRooms],
+        body: ds.sections
+          .filter(x => hit(x.section_id, x.name, ix.components.get(x.component_id)?.name, ...x.allowed_room_ids.map(r => ix.rooms.get(r)?.name)))
+          .map(x => {
+            const c = ix.components.get(x.component_id);
+            return [x.section_id, [c?.name, c?.activity].filter(Boolean).join(', '), x.name, x.enrolled, x.allowed_room_ids.map(r => ix.rooms.get(r)?.name ?? r).join(', ') || tx.noRoomRestriction];
+          }),
+      };
+    }
+    if (kind === 'events') {
+      return {
+        head: [col.id, col.component, col.section, col.teachers, col.groups, col.owner],
+        body: ds.events
+          .filter(ev => {
+            const c = ix.components.get(ev.component_id);
+            const s = ix.sections.get(ev.section_id);
+            return hit(
+              ev.event_id,
+              ev.section_id,
+              s?.name,
+              c?.name,
+              c?.activity,
+              c?.owner_agent_id,
+              ...ev.teacher_ids.map(id => ix.teachers.get(id)?.name),
+              ...ev.group_ids.map(id => ix.groups.get(id)?.name),
+            );
+          })
+          .map(ev => {
+            const c = ix.components.get(ev.component_id);
+            const s = ix.sections.get(ev.section_id);
+            return [
+              ev.event_id,
+              [c?.name, c?.activity].filter(Boolean).join(', ') || ev.component_id,
+              s?.name ?? ev.section_id,
+              ev.teacher_ids.map(id => ix.teachers.get(id)?.name ?? id).join(', '),
+              ev.group_ids.map(id => ix.groups.get(id)?.name ?? id).join(', '),
+              c?.owner_agent_id ?? 'nedostupné',
+            ];
+          }),
+      };
+    }
+    if (kind === 'groups') {
+      return {
+        head: [col.id, col.name, col.students],
+        body: ds.groups.filter(x => hit(x.group_id, x.name)).map(x => [x.group_id, x.name, x.student_count]),
+      };
+    }
+    if (kind === 'buildings') {
+      return {
+        head: [col.id, col.name, tx.entityKinds.rooms],
+        body: ds.buildings
+          .filter(b => hit(b.building_id, b.name))
+          .map(b => [b.building_id, b.name, ds.rooms.filter(r => r.building_id === b.building_id).length]),
+      };
+    }
+    if (kind === 'rooms') {
+      return {
+        head: [col.id, col.name, col.building, col.capacity, col.equipment, col.availability],
+        body: ds.rooms
+          .filter(x => hit(x.room_id, x.name, ix.buildings.get(x.building_id)?.name))
+          .map(x => [x.room_id, x.name, ix.buildings.get(x.building_id)?.name ?? x.building_id, x.capacity, t.common.unavailable, t.common.unavailable]),
+      };
+    }
+    if (kind === 'teachers') {
+      return {
+        head: [col.id, col.teacherName, col.availability],
+        body: ds.teachers.filter(x => hit(x.teacher_id, x.name)).map(x => [x.teacher_id, x.name, t.common.unavailable]),
+      };
+    }
+    if (kind === 'agents') {
+      return {
+        head: [col.id, col.role, col.topic, col.representedGroup],
+        body: ds.agents
+          .filter(a => hit(a.agent_id, a.role, a.topic, a.group_id ? ix.groups.get(a.group_id)?.name : ''))
+          .map(a => [
+            a.agent_id,
+            a.role === 'arbiter' ? 'Nezávislý arbitr' : 'Plánovací agent',
+            a.topic,
+            a.group_id ? ix.groups.get(a.group_id)?.name ?? a.group_id : '—',
+          ]),
+      };
+    }
+    // calendar
+    const calRows = rows(ds.calendar).filter(r => r.kind === 'period');
+    return {
+      head: [col.periodId, col.timeRange, col.durationMin],
+      body: calRows
+        .filter(r => hit(r.period.period_id, `${fmtMin(r.period.start_minute)}-${fmtMin(r.period.end_minute)}`))
+        .map(r => [
+          r.period.period_id,
+          `${fmtMin(r.period.start_minute)}-${fmtMin(r.period.end_minute)}`,
+          r.period.end_minute - r.period.start_minute,
+        ]),
+    };
+  }, [ds, ix, kind, needle, col, tx]);
+
+  const resetKey = `${ds.snapshot_id}|${kind}|${needle}`;
+  const [compPage, moreComps] = usePaged(filteredComponents, 100, resetKey);
+  const [bodyPage, moreRows] = usePaged(tableData.body, 100, resetKey);
+  const empty = kind === 'components' ? filteredComponents.length === 0 : tableData.body.length === 0;
+  const calDays = useMemo(() => days(ds.calendar), [ds.calendar]);
 
   return (
     <Panel title={tx.browserTitle}>
@@ -92,11 +209,23 @@ function Browser({ ds }: { ds: Dataset }) {
           <input id="ent-q" name="entity-search" type="search" value={q} onChange={e => setQ(e.target.value)} autoComplete="off" spellCheck={false} />
         </div>
       </div>
+
+      {kind === 'calendar' && (
+        <Dl
+          items={[
+            [tx.calendarDaysLabel, calDays.map(d => DAY[d] ?? `Den ${d}`).join(', ')],
+            ['Počet period', ds.calendar.periods.length],
+            ['Cestovní matice', val(null)],
+          ]}
+        />
+      )}
+
       {empty && <p className="empty">{tx.noSearchMatch}</p>}
       {kind === 'components' ? (
         <ul className="rows">
           {compPage.map(c => {
-            const evs = ds.events.filter(e => e.component_id === c.component_id);
+            const evs = ix.eventsByComponent.get(c.component_id) ?? [];
+            const secs = ix.sectionsByComponent.get(c.component_id) ?? [];
             return (
               <li key={c.component_id}>
                 <details>
@@ -112,7 +241,7 @@ function Browser({ ds }: { ds: Dataset }) {
                       [tx.teachers, c.teacher_ids.map(id => ix.teachers.get(id)?.name ?? id).join(', ')],
                       [tx.blockCount, evs.length],
                       [tx.groupMemberships, c.memberships.map(m => `${ix.groups.get(m.group_id)?.name ?? m.group_id}: ${m.priority}`).join('; ')],
-                      [tx.sectionsEnrolled, ds.sections.filter(x => x.component_id === c.component_id).map(x => `${x.name}: ${x.enrolled}`).join('; ')],
+                      [tx.sectionsEnrolled, secs.map(x => `${x.name}: ${x.enrolled}`).join('; ')],
                     ]}
                   />
                 </details>
@@ -124,15 +253,24 @@ function Browser({ ds }: { ds: Dataset }) {
         !empty && (
           <TableScroll>
             <table className="table">
-              <thead><tr>{head.map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
+              <thead><tr>{tableData.head.map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
               <tbody>
-                {bodyPage.map(r => <tr key={r[0]}>{r.map((c, i) => <td key={i} className={i === 0 ? 'mono' : typeof c === 'number' ? 'num' : ''}>{c}</td>)}</tr>)}
+                {bodyPage.map((r, idx) => (
+                  <tr key={`${r[0]}-${idx}`}>
+                    {r.map((c, i) => (
+                      <td key={i} className={i === 0 ? 'mono' : typeof c === 'number' ? 'num' : c === t.common.unavailable ? 'na' : ''}>
+                        {c}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
               </tbody>
             </table>
           </TableScroll>
         )
       )}
       {kind === 'components' ? moreComps : moreRows}
+      <p className="help">{tx.calendarNote}</p>
     </Panel>
   );
 }
@@ -141,21 +279,39 @@ export function ImportScreen() {
   const s = useStore();
   const [scenario, setScenario] = useState('valid');
   const [over, setOver] = useState(false);
+  const [emptyDropNote, setEmptyDropNote] = useState<string | null>(null);
   const zipRef = useRef<HTMLInputElement>(null);
   const dirRef = useRef<HTMLInputElement>(null);
   const locked = isActive(s.run);
   const busy = s.importBusy || locked;
-  const send = (files: File[]) => !busy && void importDataset(files, s.caps?.mock ? scenario : undefined);
+
+  // M01.6: real file drop/picker MUST ignore empty selections and never trigger spurious import calls.
+  const sendFiles = (files: File[]) => {
+    if (busy) return;
+    if (files.length === 0) {
+      setEmptyDropNote(t.datasets.emptyFileDropIgnored);
+      return;
+    }
+    setEmptyDropNote(null);
+    void importDataset(files, s.caps?.mock ? scenario : undefined);
+  };
+
+  // Explicit demo sample button separated from file upload.
+  const sendSample = () => {
+    if (busy) return;
+    setEmptyDropNote(null);
+    void importDataset([], s.caps?.mock ? scenario : undefined);
+  };
+
   const drop = (e: DragEvent) => {
     e.preventDefault();
     setOver(false);
-    send([...e.dataTransfer.files]);
+    sendFiles([...e.dataTransfer.files]);
   };
   const rep = s.importReport;
   const ds = s.dataset;
   const ex = ds?.existing_schedule;
   const tx = t.datasets;
-  // When the import settles, focus moves to its report so the outcome is not missed.
   const wasBusy = useRef(false);
   useEffect(() => {
     if (wasBusy.current && !s.importBusy) document.getElementById('import-report')?.focus();
@@ -176,9 +332,10 @@ export function ImportScreen() {
               <FolderOpen size={16} aria-hidden /> {tx.chooseDirectory}
             </button>
           </div>
-          <input ref={zipRef} type="file" accept=".zip,application/zip" hidden onChange={e => { send([...(e.target.files ?? [])]); e.target.value = ''; }} />
-          <input ref={dirRef} type="file" hidden multiple {...{ webkitdirectory: '' }} onChange={e => { send([...(e.target.files ?? [])]); e.target.value = ''; }} />
+          <input ref={zipRef} type="file" accept=".zip,application/zip" hidden onChange={e => { sendFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
+          <input ref={dirRef} type="file" hidden multiple {...{ webkitdirectory: '' }} onChange={e => { sendFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
           {locked && <p className="muted">{tx.importLocked}</p>}
+          {emptyDropNote && <p className="help" role="status">{emptyDropNote}</p>}
         </div>
         {s.caps?.mock_scenarios && (
           <fieldset className="mock-box">
@@ -190,7 +347,7 @@ export function ImportScreen() {
                 {x.label}
               </label>
             ))}
-            <button type="button" className="btn" disabled={busy} onClick={() => send([])}>{tx.loadSample}</button>
+            <button type="button" className="btn" disabled={busy} onClick={sendSample}>{tx.loadSample}</button>
           </fieldset>
         )}
       </Panel>
@@ -201,9 +358,9 @@ export function ImportScreen() {
       {rep && (
         <Panel
           id="import-report"
-          describedBy="import-outcome" // read out together with the title when focus lands here
+          describedBy="import-outcome"
           title={tx.validationTitle(rep.file_name)}
-          actions={<button type="button" className="btn" onClick={() => download(`import_report_${rep.import_id}.json`, JSON.stringify(rep, null, 2))}><DownloadSimple size={16} aria-hidden /> {tx.diagnosticReport}</button>}
+          actions={<button type="button" className="btn" onClick={() => download(`import_report_${rep.import_id}.json`, JSON.stringify(rep, null, 2), 'application/json;charset=utf-8')}><DownloadSimple size={16} aria-hidden /> {tx.diagnosticReport}</button>}
         >
           <div id="import-outcome">
             <Notice tone={rep.status === 'REJECTED' ? 'danger' : rep.status === 'ACCEPTED' ? 'ok' : 'info'}>
@@ -254,7 +411,7 @@ export function ImportScreen() {
           <Browser ds={ds} />
           {ex && (
             <Panel title={tx.existingPreviewTitle}>
-              <Schedule ds={ds} board={Object.fromEntries(ex.assignments.map(a => [a.event_id, a]))} />
+              <Schedule key={ds.snapshot_id} ds={ds} board={Object.fromEntries(ex.assignments.map(a => [a.event_id, a]))} />
             </Panel>
           )}
         </>

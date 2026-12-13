@@ -2,7 +2,7 @@
 export const codes = {
   runStatus: {
     STARTING: 'Spouští se', RUNNING: 'Běží', WAITING_FOR_HUMAN: 'Čeká na rozhodnutí', PAUSED: 'Pozastaveno', VALIDATING: 'Finální validace',
-    STOPPING: 'Zastavuje se', STOPPED: 'Zastaveno', FINISHED: 'Dokončeno', FAILED: 'Selhalo',
+    STOPPING: 'Zastavuje se', STOPPED: 'Zastaveno', FINISHED: 'Dokončeno', FAILED: 'Selhalo', TIMEOUT: 'Vypršel časový limit',
   },
   phase: {
     init: 'Inicializace', local: 'Lokální návrhy', conflicts: 'Řešení konfliktů', arbitration: 'Arbitráž', optimization: 'Optimalizace',
@@ -34,7 +34,8 @@ export const codes = {
   verification: { VERIFIED: 'Ověřeno', UNVERIFIED: 'Neověřeno', FAILED: 'Ověření selhalo' },
   verdict: {
     VALID_COMPLETE: 'Platný úplný rozvrh', INCOMPLETE: 'Neúplný rozvrh', INVALID: 'Rozvrh s tvrdými porušeními', UNKNOWN: 'Stav neznámý',
-    STOPPED: 'Běh zastaven, výsledek není platný', FAILED: 'Běh selhal', UNRESOLVED_ESCALATION: 'Nevyřešená eskalace, rozvrh neúplný', VALIDATION_REPORT: 'Validační report existujícího rozvrhu',
+    STOPPED: 'Běh zastaven, výsledek není platný', FAILED: 'Běh selhal', TIMEOUT: 'Vypršel časový limit, rozvrh je neúplný',
+    UNRESOLVED_ESCALATION: 'Nevyřešená eskalace, rozvrh neúplný', VALIDATION_REPORT: 'Validační report existujícího rozvrhu',
   },
   solverStatus: { FEASIBLE: 'Řešitelné', OPTIMAL: 'Optimální', INFEASIBLE: 'Neřešitelné', NO_CANDIDATE: 'Žádný kandidát', UNKNOWN: 'Neznámý' },
   replay: { PASSED: 'Prošlo', FAILED: 'Selhalo', NOT_RUN: 'Neproběhlo' },

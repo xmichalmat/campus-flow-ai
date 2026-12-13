@@ -16,6 +16,8 @@
   --accent-soft: #e6f2d3;
   --ok: var(--accent);
   --ok-soft: var(--accent-soft);
+  --info: #0b5394;
+  --info-soft: #e2effb;
   --warn: #8a5a00;
   --warn-soft: #fbefd2;
   --danger: #b3261e;
@@ -23,6 +25,32 @@
   --radius: 6px;
   --font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+}
+
+/* Dark theme tokens (M09.2): every text/surface pair verified >= 4.5:1 WCAG AA contrast. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #121616;
+  --surface: #1b2121;
+  --surface-2: #252e2e;
+  --border: #384444;
+  --border-strong: #879696;
+  --text: #eef3f3;
+  --muted: #b0bcbc;
+  --brand: #8bd41e;
+  --brand-hover: #9be034;
+  --brand-active: #79be15;
+  --brand-text: #121616;
+  --accent: #a6e348;
+  --accent-soft: #253813;
+  --ok: #a6e348;
+  --ok-soft: #253813;
+  --info: #89c4ff;
+  --info-soft: #16304a;
+  --warn: #f4c152;
+  --warn-soft: #3f2f0d;
+  --danger: #ff9c95;
+  --danger-soft: #4a1c19;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -69,12 +97,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
   min-height: 56px; padding: 8px max(24px, env(safe-area-inset-right)) 8px max(24px, env(safe-area-inset-left));
   background: var(--surface); border-bottom: 3px solid var(--brand);
 }
-.brand { font-weight: 600; font-size: 15px; }
-.topbar nav { display: flex; gap: 4px; }
+.brand { font-weight: 600; font-size: 15px; color: var(--text); text-decoration: none; }
+.topbar nav { display: flex; flex-wrap: wrap; gap: 4px; }
 .topbar nav a { padding: 8px 12px; border-radius: var(--radius); color: var(--text); text-decoration: none; transition: background-color 120ms; }
 .topbar nav a:hover { background: var(--surface-2); }
 .topbar nav a[aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .topbar-status { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.theme-control { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.theme-select { width: auto; min-height: 30px; padding: 2px 6px; font-size: 12px; }
+.global-warnings { display: grid; gap: 8px; padding: 12px max(24px, env(safe-area-inset-right)) 0 max(24px, env(safe-area-inset-left)); }
 
 .page { display: grid; gap: 16px; padding: 24px max(24px, env(safe-area-inset-right)) 24px max(24px, env(safe-area-inset-left)); align-content: start; }
 .page > * { min-width: 0; }
@@ -118,6 +149,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   background: var(--surface-2); color: var(--text);
   font-size: 12px; font-weight: 600; line-height: 1.5; white-space: nowrap; vertical-align: baseline;
 }
+.badge.info { background: var(--info-soft); color: var(--info); }
 .badge.ok { background: var(--ok-soft); color: var(--ok); }
 .badge.warn { background: var(--warn-soft); color: var(--warn); }
 .badge.danger { background: var(--danger-soft); color: var(--danger); }
@@ -245,6 +277,15 @@ details[open] > summary { margin-bottom: 8px; }
 .chip:hover { background: var(--surface-2); }
 .chip[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--accent); }
 .detail { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--surface); }
+.drawer { display: grid; gap: 12px; padding: 16px; border: 2px solid var(--accent); border-radius: var(--radius); background: var(--surface); }
+.ev.compact-group { border-style: dashed; border-color: var(--info); background: var(--info-soft); }
+.agent-graph { display: grid; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.graph-svg { width: 100%; max-width: 520px; height: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
+.graph-edge { stroke: var(--border-strong); stroke-width: 1.5; }
+.graph-edge-label { font-size: 11px; fill: var(--muted); }
+.graph-node { fill: var(--surface); stroke: var(--accent); stroke-width: 1.5; }
+.graph-node-title { font-size: 11px; font-weight: 600; fill: var(--text); }
+.graph-node-role { font-size: 9px; fill: var(--muted); }
 
 /* Monitoring */
 .runbar, .metrics { display: grid; gap: 12px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }

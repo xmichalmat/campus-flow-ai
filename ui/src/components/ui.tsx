@@ -1,5 +1,5 @@
 import { CheckCircle, Info, Warning, WarningOctagon } from '@phosphor-icons/react';
-import { useId, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useId, useState, type MouseEvent, type ReactNode } from 'react';
 import type { DecisionSource } from '../api/types';
 import { label, NA, t } from '../i18n';
 
@@ -72,9 +72,12 @@ export function TableScroll({ children }: { children: ReactNode }) {
 // A control that removes itself hands focus to the nearest focusable region around it, so focus is not lost.
 export const keepFocus = (el: HTMLElement) => el.parentElement?.closest<HTMLElement>('[tabindex]')?.focus({ preventScroll: true });
 
-// Long lists are rendered in pages (spec §11). Returns the visible part and a "show more" button.
-export function usePaged<T>(items: T[], size = 100): [T[], ReactNode] {
+// Long lists are rendered in pages (spec §11). Resets page limit when resetKey changes (M04).
+export function usePaged<T>(items: T[], size = 100, resetKey?: string): [T[], ReactNode] {
   const [limit, setLimit] = useState(size);
+  useEffect(() => {
+    setLimit(size);
+  }, [resetKey, size]);
   const rest = items.length - limit;
   const more = (e: MouseEvent<HTMLElement>) => {
     if (rest <= size) keepFocus(e.currentTarget); // the button is about to disappear
@@ -93,9 +96,20 @@ export function Dev({ items }: { items: [string, ReactNode][] }) {
   );
 }
 
-export function download(name: string, content: string) {
-  const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
+export const DOWNLOAD_REVOKE_DELAY_MS = 1000;
+
+export function inferMimeType(name: string, explicit?: string): string {
+  if (explicit) return explicit;
+  if (name.toLocaleLowerCase().endsWith('.csv')) return 'text/csv;charset=utf-8';
+  if (name.toLocaleLowerCase().endsWith('.json')) return 'application/json;charset=utf-8';
+  return 'text/plain;charset=utf-8';
+}
+
+export function download(name: string, content: string, mimeType?: string): ReturnType<typeof setTimeout> {
+  const type = inferMimeType(name, mimeType);
+  const url = URL.createObjectURL(new Blob([content], { type }));
   const link = Object.assign(document.createElement('a'), { href: url, download: name });
   link.click();
-  URL.revokeObjectURL(url);
+  // Deferred revocation prevents Safari/WebKit from cancelling downloads before the stream starts (M03).
+  return setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_REVOKE_DELAY_MS);
 }
