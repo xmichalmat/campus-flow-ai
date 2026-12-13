@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import type { Dataset, RunEvent, RunSnapshot, Validation } from '../api/types';
 import { computeRunAnalytics } from '../analytics/metrics';
 import { t } from '../i18n';
-import { Badge, Dl, Panel, TableScroll, val } from './ui';
+import { Badge, Dl, Panel, TableScroll } from './ui';
 
 interface Props {
   ds: Dataset;
@@ -22,29 +22,24 @@ export function AnalyticsPanel({ ds, run, events, validation, title = 'Základn�
       <Dl
         items={[
           ['Přiřazeno / celkem událostí', <span className="num">{a.assigned}/{a.total}</span>],
-          ['Chybějící události', <span className="num">{a.missing}</span>],
-          ['Tvrdá porušení (validace)', <span className="num">{val(a.hardViolations)}</span>],
-          ['Přesunuto proti referenci', <span className="num">{val(a.diffMoved)}</span>],
-          [
-            'Obsazenost room-slotů',
-            a.roomSlotOccupancy ? (
-              <span className="num" title={a.roomSlotOccupancy.definition}>
-                {a.roomSlotOccupancy.occupiedDistinctRoomSlots}/{a.roomSlotOccupancy.knownAvailableRoomSlots} (
-                {(a.roomSlotOccupancy.ratio * 100).toFixed(1)} %)
-              </span>
-            ) : (
-              val(null)
-            ),
-          ],
-          ['Nalezené / vyřešené konflikty (z událostí)', <span className="num">{a.conflictsFound} / {a.conflictsResolved}</span>],
-          ['Zaznamenaná lidská rozhodnutí', <span className="num">{a.humanDecisions}</span>],
-          ['Volání LLM / tokeny / latence', a.llmCalls == null && a.llmTokens == null ? val(null) : `${val(a.llmCalls)} / ${val(a.llmTokens)} / ${val(a.llmLatencyMs)}`],
-          ['Náklady LLM (USD)', val(a.llmCostUsd)],
-          ['Průměrné mezery studentů / přesuny budov', val(a.studentGapsAvg)],
+          ...(a.missing > 0 ? [['Chybějící události', <span className="num">{a.missing}</span>] as [string, React.ReactNode]] : []),
+          ...(a.hardViolations != null ? [['Tvrdá porušení (validace)', <span className="num">{a.hardViolations}</span>] as [string, React.ReactNode]] : []),
+          ...(a.diffMoved != null ? [['Přesunuto proti referenci', <span className="num">{a.diffMoved}</span>] as [string, React.ReactNode]] : []),
+          ...(a.roomSlotOccupancy ? [[
+            'Obsazenost učeben',
+            <span className="num" title={a.roomSlotOccupancy.definition}>
+              {a.roomSlotOccupancy.occupiedDistinctRoomSlots}/{a.roomSlotOccupancy.knownAvailableRoomSlots} (
+              {(a.roomSlotOccupancy.ratio * 100).toFixed(1)} %)
+            </span>,
+          ] as [string, React.ReactNode]] : []),
+          ...(a.llmCalls != null ? [['Volání místního LLM', <span className="num">{a.llmCalls}</span>] as [string, React.ReactNode]] : []),
+          ...(a.llmTokens != null ? [['Tokeny LLM', <span className="num">{a.llmTokens}</span>] as [string, React.ReactNode]] : []),
+          ...(a.llmLatencyMs != null ? [['Latence LLM', <span className="num">{a.llmLatencyMs} ms</span>] as [string, React.ReactNode]] : []),
+          ...(a.llmCostUsd != null ? [['Náklady LLM (USD)', <span className="num">{a.llmCostUsd}</span>] as [string, React.ReactNode]] : []),
+          ...(a.studentGapsAvg != null ? [['Průměrné mezery studentů', <span className="num">{a.studentGapsAvg}</span>] as [string, React.ReactNode]] : []),
         ]}
       />
       {a.roomSlotOccupancy && <p className="help">Definice obsazenosti: {a.roomSlotOccupancy.definition}</p>}
-      <p className="help">Nehlášené LLM náklady, mezery a přesuny mezi budovami jsou zobrazeny jako „nedostupné“ (nikoli nula).</p>
 
       {a.agentCounts.length > 0 && (
         <>

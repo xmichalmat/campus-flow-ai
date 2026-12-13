@@ -60,7 +60,7 @@ export const config = {
   gateG6: 'Brána G6 (prostředí běhu a režim)',
   cannotStart: 'Běh v tomto režimu nelze spustit. Blokující problémy se opravují ve vstupních datech mimo aplikaci.',
   starting: 'Spouští se…',
-  startRun: 'Spustit běh',
+  startRun: 'Spustit plánování',
   // Why the start button is disabled.
   blockedReason: {
     offline: 'Bez spojení nelze běh spustit.',

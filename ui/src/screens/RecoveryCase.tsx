@@ -106,12 +106,12 @@ export function RecoveryCase({ dossier, dataset, onRefresh, disconnected }: {
       request.current = null;
       setOptionalNote('');
       if (action === 'EXCLUDE_FOR_MANUAL_WORK' && answer.child_run_id) {
-        await connect(answer.child_run_id);
         if (answer.status === 'SCOPED_REVIEW') {
           go(`result/${encodeURIComponent(answer.child_run_id)}`);
         } else {
           go('planning');
         }
+        void connect(answer.child_run_id);
         return;
       }
       setResult({ status: answer.status, child: answer.child_run_id });

@@ -70,7 +70,11 @@ printf '%s\n' 'API is running. Planning and extraction readiness:'
 curl --noproxy '*' -sS --max-time 6 "$endpoint/ready" || true
 printf '\n'
 
-(cd "$ui_root" && exec node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port "$frontend_port" --strictPort --outDir "$ui_dist") &
+preview_args=(preview --host 127.0.0.1 --port "$frontend_port" --strictPort --outDir "$ui_dist")
+if [[ "${CAMPUSFLOW_BYPASS_LOCK:-0}" == "1" ]]; then
+  preview_args+=(--bypass-lock)
+fi
+(cd "$ui_root" && exec node node_modules/vite/bin/vite.js "${preview_args[@]}") &
 frontend_pid=$!
 url="http://127.0.0.1:$frontend_port"
 for attempt in {1..80}; do

@@ -106,6 +106,13 @@ const LIVE_STATUS_LABELS: Record<string, string> = {
   MAJORITY: 'Většinová shoda',
   NO_CONSENSUS: 'Bez shody',
   PANEL_NOT_REQUIRED: 'Panel není potřeba',
+  OWNER_LIMIT: 'Limit přesunů vlastníka',
+  OPERATION_LIMIT: 'Limit operací',
+  WALL_LIMIT: 'Časový limit',
+  MOVE_LIMIT: 'Limit přesunů',
+  NO_QUALITY_GAIN: 'Bez zlepšení kvality',
+  GROUP_FAIRNESS: 'Limit spravedlnosti skupiny',
+  INDIVIDUAL_FAIRNESS: 'Limit spravedlnosti účastníka',
 };
 
 const CHOICE_LABELS: Record<string, string> = {
