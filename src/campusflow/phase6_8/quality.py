@@ -117,10 +117,13 @@ def participation(runtime, feasibility):
         state="PRODUCT_HYBRID_COMPLETE"
     else:
         state="HYBRID_DEGRADED"
+    last_chance_attempts=sum(e["stage"]=="LAST_CHANCE_SEARCH" for e in events)
+    last_chance_commits=sum(e.get("offer") is not None and e["stage"]=="LAST_CHANCE_SEARCH" for e in events)
     return {"status":state,"eligible_owners":len(eligible),"eligible_owner_coverage":{
         a:{"strategy":s["strategies"].get(a),"consumed":a in guided_owners} for a in sorted(eligible)},
         "no_work_owners":s["no_work"],"llm_attempted":sum(e.get("provider")=="ollama" for e in asked),
         "llm_accepted":len(accepted),"llm_consumed":len({e["request_id"] for e in solved}),
         "llm_affected_commits":sum(e.get("offer") is not None for e in solved),
         "fallback_commits":fallback,"deterministic_commits":sum(e.get("offer") is not None and e["source"] in ("HOST","FORCED","DETERMINISTIC") for e in events),
+        "last_chance_attempts":last_chance_attempts,"last_chance_commits":last_chance_commits,
         "quality_model_guided_probes":quality_used,"llm_causal_gain":None,"causal_replays":s["causal"]}

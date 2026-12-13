@@ -18,11 +18,12 @@ class Error(Strict):
 
 class RunOptions(Strict):
     seconds: Annotated[float, Field(gt=0, le=900)] = 180.0
-    operations: Annotated[int, Field(ge=1, le=128)] = 64
+    operations: Annotated[int, Field(ge=1, le=128)] = 96
     calls: Annotated[int, Field(ge=1, le=64)] = 32
     quality_ops: Annotated[int, Field(ge=1, le=64)] = 24
     quality_seconds: Annotated[float, Field(gt=0, le=120)] = 45.0
     fallback: bool = True
+    last_chance: bool = True
 
 
 class RunCreate(Strict):
@@ -54,18 +55,21 @@ class CaseWorkRequest(Revision):
     reference_id: Fingerprint | None = None
     confirmed: bool = False
     event_ids: Annotated[list[Annotated[str, StringConstraints(min_length=1,max_length=160)]], Field(max_length=12)] = Field(default_factory=list)
+    reason_code: Literal["HUMAN_DEFER_UNRESOLVED_EVENT", "HUMAN_RETRY_RECOVERY", "HUMAN_APPLY_ALTERNATIVE", "HUMAN_MANUAL_EXCLUSION"] | None = None
     reason: Annotated[str, StringConstraints(max_length=400)] = ""
 
     @model_validator(mode="after")
     def explicit_scope(self):
         if self.action in {"DIAGNOSE", "ADVISE"}:
-            if self.reference_id or self.event_ids or self.confirmed or self.reason:
+            if self.reference_id or self.event_ids or self.confirmed or self.reason or self.reason_code:
                 raise ValueError("a diagnostic request carries no mutation fields")
         elif not self.confirmed or not self.reference_id:
             raise ValueError("mutation requires explicit confirmation and exact reference")
         if self.action=="EXCLUDE_FOR_MANUAL_WORK":
-            if not self.event_ids or not self.reason.strip() or len(self.event_ids)!=len(set(self.event_ids)):
-                raise ValueError("a review scope requires its exact event set and a reason")
+            if not self.event_ids or len(self.event_ids)!=len(set(self.event_ids)):
+                raise ValueError("a review scope requires its exact event set")
+            if self.reason_code is None:
+                self.reason_code="HUMAN_DEFER_UNRESOLVED_EVENT"
         elif self.event_ids:
             raise ValueError("event scope is only accepted for manual disposition")
         return self
@@ -221,6 +225,8 @@ class RunView(Strict):
     configured_options: dict
     preference_result: dict | None
     scope_review: dict | None = None
+    deferred_events: list[str] = Field(default_factory=list)
+    active_child_run_id: Id | None = None
 
 
 class Event(Strict):
@@ -307,6 +313,7 @@ class CaseEvidenceEvent(Strict):
 class CaseProposal(Strict):
     proposal_id: Fingerprint
     events: list[str]
+    cumulative_deferred: list[str] | None = None
     section: str
     name: str
     owner: str
@@ -319,6 +326,7 @@ class CaseProposal(Strict):
     remaining_active: list[str]
     required_manual: int
     active_valid: bool
+    will_continue: bool = False
     required_owners: list[str]
     eligible: bool
     blockers: list[str]

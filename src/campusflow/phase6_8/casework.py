@@ -99,6 +99,7 @@ class CaseWork:
         self.owner = self.s["lines"][lineage]["actor"]
         self.rounds = rounds_for(self.s, self.members)
         self.targets = sorted({event for key in self.members for event in runtime.missing(self.s["lines"][key])})
+        self.excluded = frozenset(getattr(runtime, "excluded", ()))
         self.other_missing = {event for key, line in self.s["lines"].items() if key not in self.members
                               for event in runtime.missing(line)}
         self.aliases = {owner:f"O{i}" for i,owner in enumerate(sorted(self.p.by_owner),1)}
@@ -120,7 +121,7 @@ class CaseWork:
         changed = set(scope)
         owners = self.scope_actors(scope)
         if (not changed or len(changed)>12 or actor not in owners or len(owners)>3 or
-                changed & (self.p.locks.keys() | self.board.protected | self.other_missing)):
+                changed & (self.p.locks.keys() | self.board.protected | self.other_missing | self.excluded)):
             return False
         if len(owners)>1 and changed.intersection(getattr(self.runtime,"peer_preferences",{})):
             return False  # configured semantic peer negotiation has its own exact consent path
@@ -171,7 +172,7 @@ class CaseWork:
         keys = {key for line in self.s["lines"].values() for key in line["seen"]}
         allowed = []
         proofs = [row for row in prior.values() if row["status"]=="INFEASIBLE" and row["board_hash"]==self.base
-                  and row.get("objective","FEASIBILITY")=="FEASIBILITY"]
+                  and row.get("objective","FEASIBILITY") in {"FEASIBILITY","MIN_DISRUPTION"}]
         for spec in requests:
             key = spec["key"]
             previous = prior.get(key)
@@ -304,6 +305,8 @@ class CaseWork:
         before = {a.event_id:a for a in self.board.state}
         owners = self.scope_actors(dependent) | self.board.affected(dependent)
         blockers = []
+        if set(dependent)&self.excluded:
+            blockers.append("ALREADY_DEFERRED")
         if set(dependent)&(self.p.locks.keys()|self.board.protected):
             blockers.append("IMMUTABLE_OR_PROTECTED")
         if len(dependent)>12:
@@ -312,16 +315,19 @@ class CaseWork:
             blockers.append("SCOPE_DENIED")
         if not blockers and set(dependent)&getattr(rt,"peer_preferences",{}).keys():
             blockers.append("SEMANTIC_CONSENT_REQUIRED")
-        retained = tuple(a for a in before.values() if a.event_id not in dependent)
+        all_deferred = sorted(self.excluded | set(dependent))
+        retained = tuple(a for a in before.values() if a.event_id not in all_deferred)
         check = validate_schedule(self.p,retained,partial=True)
         if check.violations:
             blockers.append("RETAINED_BOARD_INVALID")
-        remaining = sorted(set(check.missing)-set(dependent))
+        remaining = sorted(set(check.missing)-set(all_deferred))
         return {"proposal_id":digest([self.group,self.revision,self.base,dependent]),"events":dependent,
+                "cumulative_deferred":all_deferred,
                 "section":fact.section.section_id,"name":fact.course.name,"owner":self.aliases[fact.course.owner_agent_id],
                 "assigned_events":sorted(before.keys()&set(dependent)),"students":len(fact.students),"teachers":1,
-                "original_total":len(self.p.facts),"active_total":len(self.p.facts)-len(dependent),"assigned":len(retained),
-                "remaining_active":remaining,"required_manual":len(dependent),"active_valid":not blockers and not remaining,
+                "original_total":len(self.p.facts),"active_total":len(self.p.facts)-len(all_deferred),"assigned":len(retained),
+                "remaining_active":remaining,"required_manual":len(all_deferred),"active_valid":not blockers and not remaining,
+                "will_continue":bool(not blockers and remaining),
                 "required_owners":sorted(self.aliases[k] for k in owners),"eligible":not blockers,"blockers":blockers,
                 "ects":None}
 
@@ -488,7 +494,8 @@ def visible_packet(packet):
     return public
 
 
-def authorization(principal, *, request_id, case_id, seq, revision, board_hash, action, reference, reason):
+def authorization(principal, *, request_id, case_id, seq, revision, board_hash, action, reference, reason="", reason_code=None):
     return {"actor":principal.actor,"role":principal.role,"case_id":case_id,"request_id":request_id,"seq":seq,
-            "revision":revision,"board_hash":board_hash,"action":action,"reference":reference,"reason":reason,
+            "revision":revision,"board_hash":board_hash,"action":action,"reference":reference,
+            "reason_code":reason_code,"reason":reason,
             "at":datetime.now(timezone.utc).isoformat()}

@@ -169,7 +169,7 @@ def create_app(state, *, port=8000, origins=("http://127.0.0.1:5173","http://loc
                 await app.state.preparation.close()
             await asyncio.to_thread(app.state.manager.close)
 
-    app=FastAPI(title="CampusFlow local HTTP API",version="1.3",openapi_url="/api/v1/openapi.json",
+    app=FastAPI(title="CampusFlow local HTTP API",version="1.4",openapi_url="/api/v1/openapi.json",
                 docs_url=None,redoc_url=None,lifespan=lifespan)
     # The outer boundary also validates Host/Origin on preflight and early errors.
     cors=CORSMiddleware

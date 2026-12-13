@@ -25,7 +25,8 @@ from .semantics import INJECTION_PATTERNS, Preference, apply_gap, preview_gap
 
 VERSION="campusflow-ui/1.1-local-hybrid"
 LEGACY_READ_SOURCES={"a65dff27d153edb4cb75db3c062273cc61df21ff1ccf9dba81e69f30dda8cfd3",
-                     "5fcbc0e20ba2f5ea339bc3abdd45e0cd2a7130ef2dc11e9f36ed29026ba9bd9a"}
+                     "5fcbc0e20ba2f5ea339bc3abdd45e0cd2a7130ef2dc11e9f36ed29026ba9bd9a",
+                     "2b650c32dde294c83c7301423ca62e4f4fcbb812007d371ea135de21a32cf8f3"}
 NOTICE=("Lokální výzkumná simulace — souhlasy agentů jsou simulovány podle experimentální politiky. "
         "Výsledný rozvrh nepředstavuje schválený univerzitní rozvrh.")
 
@@ -105,6 +106,30 @@ class HybridBackend(Backend):
         with self._execution_lock(run_id):
             return self._execute_run(principal,run_id)
 
+    def _runtime_for(self, row, p, *, write, stop):
+        deferred=tuple(row.get("deferred_events",()))
+        initial=assignments(row["initial_assignments"]) if row.get("initial_assignments") is not None else None
+        return InteractiveRuntime(p,self._agents(p),peer_preferences=self.peer_preferences.get(row["dataset"]),
+            config=Config(**row["config"]),mode=row["mode"],router=self.router,run_id=row["run_id"],
+            models=self.models,checkpoint=row["runtime"],write=write,stop=stop,
+            excluded_events=deferred,initial_assignments=initial)
+
+    @staticmethod
+    def _retained_validation(p, schedule, deferred_events):
+        deferred_set=set(deferred_events)
+        checked=validate_schedule(p,schedule,partial=True)
+        missing_active=sorted(set(checked.missing)-deferred_set)
+        return {
+            "valid":(not checked.violations) and (not missing_active),
+            "complete_in_adjusted_scope":not missing_active,
+            "hard_violations":[{"rule":v.rule,"events":list(v.events),"detail":v.detail} for v in checked.violations],
+            "missing_active_events":missing_active,
+            "deferred_events":sorted(deferred_set),
+            "original_total":len(p.facts),
+            "adjusted_total":len(p.facts)-len(deferred_set),
+            "assigned":len(schedule),
+        }
+
     def _execute_run(self,principal,run_id):
         with self.lock:
             r=self._read(run_id)
@@ -127,14 +152,26 @@ class HybridBackend(Backend):
             def persist(state):
                 r["runtime"]=state
                 self.checkpoints.write(r)
-            runtime=InteractiveRuntime(p,self._agents(p),peer_preferences=self.peer_preferences.get(r["dataset"]),config=Config(**r["config"]),mode=r["mode"],router=self.router,
-                run_id=run_id,models=self.models,checkpoint=r["runtime"],write=persist,
-                stop=lambda:self.controls.get(run_id))
+            runtime=self._runtime_for(r,p,write=persist,stop=lambda:self.controls.get(run_id))
             f=runtime.run()
-            schedule=quality(runtime) if f["valid"] and not self.controls.get(run_id) else runtime.board.state
-            reason=self.controls.get(run_id) or ("DONE" if f["valid"] else "HUMAN_HANDOFF")
-            r["cases"]=f["cases"]
-            r["termination"]=f["status"]
+            deferred=tuple(r.get("deferred_events",()))
+            if deferred:
+                schedule=runtime.board.state
+                rv=self._retained_validation(p,schedule,deferred)
+                reason=self.controls.get(run_id) or ("SCOPED_REVIEW" if rv["valid"] else "HUMAN_HANDOFF")
+                if r.get("scope_review"):
+                    r["scope_review"]=r["scope_review"]|{
+                        "assigned":len(schedule),"remaining_active":rv["missing_active_events"],
+                        "active_valid":rv["valid"],"active_complete":rv["complete_in_adjusted_scope"],
+                        "original_complete":False,"retained_validation":rv,
+                    }
+                r["cases"]=[] if rv["valid"] else f["cases"]
+                r["termination"]="SCOPED_COMPLETE" if rv["valid"] else f["status"]
+            else:
+                schedule=quality(runtime) if f["valid"] and not self.controls.get(run_id) else runtime.board.state
+                reason=self.controls.get(run_id) or ("DONE" if f["valid"] else "HUMAN_HANDOFF")
+                r["cases"]=f["cases"]
+                r["termination"]=f["status"]
             self._finish(r,schedule,reason,participation(runtime,f),p)
             return self.snapshot(principal,run_id)
         finally:
@@ -157,7 +194,8 @@ class HybridBackend(Backend):
                 raise CaseWorkError("CASE_NOT_PENDING")
             p = self._problem(row["dataset"])
             state = row["runtime"]
-            board_hash = state["history"][-1]["hash"] if state["history"] else fingerprint(p.locks.values())
+            base_initial = assignments(row["initial_assignments"]) if row.get("initial_assignments") is not None else tuple(p.locks.values())
+            board_hash = state["history"][-1]["hash"] if state["history"] else fingerprint(base_initial)
             if (request.expected_seq, request.expected_revision, request.board_hash)!=(len(state["events"]),len(state["history"]),board_hash):
                 raise CaseWorkError("STALE_CASE_EVIDENCE")
             self.active.add(run_id)
@@ -170,13 +208,14 @@ class HybridBackend(Backend):
             def persist(value):
                 row["runtime"]=value
                 self.checkpoints.write(row)
-            runtime=InteractiveRuntime(p,self._agents(p),peer_preferences=self.peer_preferences.get(row["dataset"]),
-                config=Config(**row["config"]),mode=row["mode"],router=self.router,run_id=run_id,models=self.models,
-                checkpoint=state,write=persist,stop=lambda:self.controls.get(run_id))
+            runtime=self._runtime_for(row,p,write=persist,stop=lambda:self.controls.get(run_id))
             work=CaseWork(runtime,case_id)
+            reason_code=getattr(request,"reason_code",None)
+            if request.action=="EXCLUDE_FOR_MANUAL_WORK" and not reason_code:
+                reason_code="HUMAN_DEFER_UNRESOLVED_EVENT"
             receipt=authorization(principal,request_id=request.request_id,case_id=case_id,seq=request.expected_seq,
                 revision=request.expected_revision,board_hash=board_hash,action=request.action,reference=request.reference_id,
-                reason=request.reason)
+                reason=request.reason,reason_code=reason_code)
             if request.action=="DIAGNOSE":
                 packet=work.diagnose()
                 answer={"status":packet["status"],"packet_id":packet["packet_id"]}
@@ -191,24 +230,112 @@ class HybridBackend(Backend):
             else:
                 scoped,retained=work.approve_exclusion(request.reference_id,request.event_ids)
                 child_id=self.scope_child_id(run_id,request.request_id,principal.actor)
-                proof=scoped|{"authorization":receipt,"scope_fingerprint":digest([row["dataset"],board_hash,scoped["events"]]),
-                              "dataset_fingerprint":row["dataset"],"parent_run_id":run_id,
-                              "disposition":"DEFERRED_FOR_MANUAL_SCHEDULING","original_complete":False}
+                prior_deferred=tuple(row.get("deferred_events",()))
+                cumulative_deferred=tuple(sorted(set(prior_deferred)|set(scoped["events"])))
+                prior_history=list((row.get("scope_review") or {}).get("deferral_history",[]))
+                root_run_id=row.get("root_run_id") or run_id
+                step_record={"step":len(prior_history)+1,"parent_run_id":run_id,"source_board_hash":board_hash,
+                             "source_revision":request.expected_revision,"section":scoped["section"],"name":scoped["name"],
+                             "events":list(scoped["events"]),"assigned_events":list(scoped["assigned_events"]),
+                             "reason_code":receipt["reason_code"],"reason":receipt["reason"],
+                             "authorization":receipt,"offer":scoped["offer"],"approvals":scoped["approvals"]}
+                deferral_history=[*prior_history,step_record]
+                scoped_fingerprint=digest([row["dataset"],board_hash,list(cumulative_deferred)])
+                retained_list=[a.model_dump() for a in retained]
+                remaining_active=scoped["remaining_active"]
                 child=deepcopy(row)
-                child.update(run_id=child_id,parent_run_id=run_id,scope_review=proof,cases=[],previews={},approvals=[],
-                             termination="SCOPED_REVIEW",case_work=None)
-                self._finish(child,retained,"SCOPED_REVIEW",row.get("participation"),p)
-                row.setdefault("scope_children",[]).append({"run_id":child_id,"receipt":receipt,"scope":proof["scope_fingerprint"]})
-                runtime.event("MANUAL_SCOPE_DEFERRED",source="HUMAN",lineage=case_id,status="SCOPED_REVIEW",
-                              request_id=request.request_id,scope_size=len(scoped["events"]))
+                child.update(run_id=child_id,parent_run_id=run_id,root_run_id=root_run_id,
+                             deferred_events=list(cumulative_deferred),initial_assignments=retained_list,
+                             cases=[],previews={},approvals=[],scope_children=[],case_work=None)
+                if remaining_active:
+                    # Continue legitimate scheduling on remaining active events from preserved valid assignments,
+                    # carrying cumulative parent budgets (no budget reset loophole).
+                    child["runtime"]=None
+                    child["status"]="RUNNING"
+                    child["termination"]="SCOPED_CONTINUATION"
+                    self.checkpoints.write(child)
+                    def persist_child(value):
+                        child["runtime"]=value
+                        self.checkpoints.write(child)
+                    child_runtime=InteractiveRuntime(p,self._agents(p),peer_preferences=self.peer_preferences.get(row["dataset"]),
+                        config=Config(**row["config"]),mode=row["mode"],router=self.router,run_id=child_id,models=self.models,
+                        write=persist_child,stop=lambda:self.controls.get(run_id) or self.controls.get(child_id),
+                        excluded_events=cumulative_deferred,initial_assignments=retained,
+                        initial_operations=runtime.s["operations"],initial_calls=runtime.s["calls"],
+                        initial_elapsed=runtime.s["elapsed"])
+                    child_runtime.event("SCOPED_CONTINUATION_START",source="HUMAN",lineage=case_id,status="RUNNING",
+                                        parent_run_id=run_id,deferred_count=len(cumulative_deferred),
+                                        remaining_active=len(remaining_active))
+                    child_runtime.save()
+                    cont=child_runtime.run()
+                    final_schedule=child_runtime.board.state
+                    rv=self._retained_validation(p,final_schedule,cumulative_deferred)
+                    child_status=self.controls.get(run_id) or self.controls.get(child_id) or (
+                        "SCOPED_REVIEW" if rv["valid"] else "HUMAN_HANDOFF")
+                    newly_scheduled=max(0,len(final_schedule)-len(retained))
+                    proof=scoped|{
+                        "events":list(cumulative_deferred),"step_events":list(scoped["events"]),
+                        "deferral_history":deferral_history,"authorization":receipt,
+                        "scope_fingerprint":scoped_fingerprint,"dataset_fingerprint":row["dataset"],
+                        "parent_run_id":run_id,"root_run_id":root_run_id,
+                        "disposition":"DEFERRED_FOR_MANUAL_SCHEDULING","original_complete":False,
+                        "original_total":len(p.facts),"active_total":len(p.facts)-len(cumulative_deferred),
+                        "assigned":len(final_schedule),"remaining_active":rv["missing_active_events"],
+                        "required_manual":len(cumulative_deferred),"active_valid":rv["valid"],
+                        "active_complete":rv["complete_in_adjusted_scope"],"continued_scheduling":True,
+                        "newly_scheduled_after_deferral":newly_scheduled,"retained_validation":rv,
+                    }
+                    child["scope_review"]=proof
+                    child["cases"]=[] if rv["valid"] else case_rows(child_runtime)
+                    child["termination"]="SCOPED_COMPLETE" if rv["valid"] else cont["status"]
+                    self._finish(child,final_schedule,child_status,participation(child_runtime,cont),p)
+                else:
+                    rv=self._retained_validation(p,retained,cumulative_deferred)
+                    proof=scoped|{
+                        "events":list(cumulative_deferred),"step_events":list(scoped["events"]),
+                        "deferral_history":deferral_history,"authorization":receipt,
+                        "scope_fingerprint":scoped_fingerprint,"dataset_fingerprint":row["dataset"],
+                        "parent_run_id":run_id,"root_run_id":root_run_id,
+                        "disposition":"DEFERRED_FOR_MANUAL_SCHEDULING","original_complete":False,
+                        "original_total":len(p.facts),"active_total":len(p.facts)-len(cumulative_deferred),
+                        "assigned":len(retained),"remaining_active":[],"required_manual":len(cumulative_deferred),
+                        "active_valid":rv["valid"],"active_complete":True,"continued_scheduling":False,
+                        "newly_scheduled_after_deferral":0,"retained_validation":rv,
+                    }
+                    child["scope_review"]=proof
+                    child["termination"]="SCOPED_REVIEW"
+                    self._finish(child,retained,"SCOPED_REVIEW",row.get("participation"),p)
+                    child_status="SCOPED_REVIEW"
+                row.setdefault("scope_children",[]).append({"run_id":child_id,"receipt":receipt,
+                    "scope":proof["scope_fingerprint"],"child_status":child_status})
+                runtime.event("MANUAL_SCOPE_DEFERRED",source="HUMAN",lineage=case_id,status=child_status,
+                              request_id=request.request_id,scope_size=len(scoped["events"]),child_run_id=child_id)
                 runtime.save()
-                answer={"status":"SCOPED_REVIEW","child_run_id":child_id}
+                answer={"status":child_status,"child_run_id":child_id,
+                        "continued_scheduling":proof["continued_scheduling"],
+                        "newly_scheduled_after_deferral":proof["newly_scheduled_after_deferral"],
+                        "active_valid":proof["active_valid"],"remaining_active":len(proof["remaining_active"])}
             row["cases"]=case_rows(runtime)
             row["case_work"]=None
-            final=validate_schedule(p,runtime.board.state)
-            state="DONE" if final.valid else "HUMAN_HANDOFF"
-            row["termination"]="FEASIBLE" if final.valid else row.get("termination")
-            self._finish(row,runtime.board.state,state,participation(runtime,{"valid":final.valid,"cases":row["cases"]}),p)
+            deferred=tuple(row.get("deferred_events",()))
+            if deferred:
+                rv=self._retained_validation(p,runtime.board.state,deferred)
+                state="SCOPED_REVIEW" if rv["valid"] else "HUMAN_HANDOFF"
+                if row.get("scope_review"):
+                    row["scope_review"]=row["scope_review"]|{
+                        "assigned":len(runtime.board.state),"remaining_active":rv["missing_active_events"],
+                        "active_valid":rv["valid"],"active_complete":rv["complete_in_adjusted_scope"],
+                        "original_complete":False,"retained_validation":rv,
+                    }
+                row["termination"]="SCOPED_COMPLETE" if rv["valid"] else row.get("termination")
+                if rv["valid"]:
+                    row["cases"]=[]
+                self._finish(row,runtime.board.state,state,participation(runtime,{"valid":False,"cases":row["cases"]}),p)
+            else:
+                final=validate_schedule(p,runtime.board.state)
+                state="DONE" if final.valid else "HUMAN_HANDOFF"
+                row["termination"]="FEASIBLE" if final.valid else row.get("termination")
+                self._finish(row,runtime.board.state,state,participation(runtime,{"valid":final.valid,"cases":row["cases"]}),p)
             return answer | {"cancelled":bool(runtime.stop()),"run_status":state}
         except CaseWorkError:
             row["case_work"]=None

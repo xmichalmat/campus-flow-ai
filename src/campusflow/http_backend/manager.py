@@ -301,7 +301,8 @@ class Manager:
                     child=self.facade._read(cid)
                     entry=self.journal.run(rid)
                     scoped=child.get("scope_review")
-                    scoped_valid=(body.get("kind")=="EXCLUDE_FOR_MANUAL_WORK" and scoped and child["status"]=="SCOPED_REVIEW"
+                    scoped_valid=(body.get("kind")=="EXCLUDE_FOR_MANUAL_WORK" and scoped
+                                  and child["status"] in {"SCOPED_REVIEW","HUMAN_HANDOFF"}
                                   and scoped["authorization"]["request_id"]==job["request_id"])
                     if (entry and child["parent_run_id"]==rid and (child["valid"] or scoped_valid)
                             and child["dataset"]==entry["captured"]["dataset"]):
@@ -566,6 +567,8 @@ class Manager:
             values=quality[-1]["assignments"]
         elif feasibility:
             values=feasibility[-1]["assignments"]
+        elif row.get("initial_assignments") is not None:
+            values=row["initial_assignments"]
         else:
             values=[a.model_dump() for a in p.locks.values()] if row["mode"]!="validate_existing" else []
         return values,len(feasibility),len(quality)
@@ -593,6 +596,8 @@ class Manager:
             "notice":NOTICE if entry["captured"]["local_simulation"] else None,"participation":participation,
             "configured_options":entry["captured"]["options"],"preference_result":row.get("preference_result"),
             "scope_review":self.public_scope(row.get("scope_review")),
+            "deferred_events":list(row.get("deferred_events",[])),
+            "active_child_run_id":row["scope_children"][-1]["run_id"] if row.get("scope_children") else None,
             "open_cases":[{"case_id":v["lineage"],"remaining":len(v["unassigned"]),
                            "failed_attempts":v["failed_attempts"]} for v in row.get("cases",[])]}
 
@@ -644,7 +649,14 @@ class Manager:
     def public_scope(scope):
         if scope is None:
             return None
-        return scope | {"authorization":{k:v for k,v in scope["authorization"].items() if k!="actor"}}
+        out = scope | {"authorization":{k:v for k,v in scope["authorization"].items() if k!="actor"}}
+        if "deferral_history" in out:
+            out["deferral_history"] = [
+                step | {"authorization":{k:v for k,v in step["authorization"].items() if k!="actor"}}
+                if isinstance(step.get("authorization"), dict) else step
+                for step in out["deferral_history"]
+            ]
+        return out
 
     def case(self,rid,case_id):
         row,entry=self.read_run(rid)
@@ -755,7 +767,9 @@ class Manager:
         # Only structured fields are transported. No reasoning, prompts or raw actor identities.
         allow={"status","request_id","choice","provider","model","wall_s","input_tokens","output_tokens","lineage","scope_size",
                "remaining","failures","native","consumed","operator","assigned","total","offer","before_count",
-               "round_id","request_signature","candidate_id","panel_role","alternatives"}
+               "round_id","request_signature","candidate_id","panel_role","alternatives",
+               "phase","solver_status","newly_assigned","preference_deviations","relocated_events",
+               "child_run_id","parent_run_id","deferred_count","remaining_active"}
         peer_allow={"choice","source","status","request_id","actual_model","native","offer","restriction","wall_s"}
         events=[]
         for e in rows[after:after+limit]:
@@ -786,10 +800,35 @@ class Manager:
         result=Result(row.get("termination") or row["status"],schedule,check=check)
         files=export(p,result,row["mode"],rid)
         if scope:=self.public_scope(row.get("scope_review")):
+            deferred_set=set(scope.get("events",[]))
+            retained_check=validate_schedule(p,schedule,partial=True)
+            missing_active=sorted(set(retained_check.missing)-deferred_set)
+            retained_validation={
+                "valid":(not retained_check.violations) and (not missing_active),
+                "complete_in_adjusted_scope":not missing_active,
+                "hard_violations":[{"rule":v.rule,"events":list(v.events),"detail":v.detail} for v in retained_check.violations],
+                "missing_active_events":missing_active,
+                "deferred_events":sorted(deferred_set),
+                "original_total":len(p.facts),
+                "adjusted_total":len(p.facts)-len(deferred_set),
+                "assigned":len(schedule),
+            }
             for name in ("validation-report.json","result_manifest.json"):
                 document=json.loads(files[name])
-                document.update(scope_review=scope,complete=False,valid=False)
+                document.update(scope_review=scope,retained_scope_validation=retained_validation,
+                                deferred_events=sorted(deferred_set),original_complete=False,complete=False,valid=False)
                 files[name]=(json.dumps(document,ensure_ascii=False,sort_keys=True,separators=(",",":"))+"\n").encode()
+            files["deferred-events.json"]=(json.dumps({
+                "dataset_fingerprint":row["dataset"],
+                "parent_run_id":row["parent_run_id"],
+                "root_run_id":scope.get("root_run_id",row["parent_run_id"]),
+                "scope_fingerprint":scope.get("scope_fingerprint"),
+                "original_total":len(p.facts),
+                "adjusted_total":len(p.facts)-len(deferred_set),
+                "deferred_count":len(deferred_set),
+                "deferred_events":sorted(deferred_set),
+                "deferral_history":scope.get("deferral_history",[]),
+            },ensure_ascii=False,sort_keys=True,indent=2)+"\n").encode()
             files.pop("quality-report.json",None)
         data={"run":view,"validation":json.loads(files["validation-report.json"]),
               "quality":json.loads(files["quality-report.json"]) if "quality-report.json" in files else None,

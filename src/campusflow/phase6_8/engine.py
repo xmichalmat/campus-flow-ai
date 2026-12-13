@@ -62,13 +62,15 @@ class Config:
     quality_seconds: float = 45
     fallback: bool = True
     causal_samples: int = 0
+    last_chance: bool = True
 
     def __post_init__(self):
         if (self.owner_order not in {"constraint_first","asc","desc"} or not 1<=self.batch<=6
                 or not 1<=self.operations<=128 or not 0<=self.calls<=64
                 or not 0<self.seconds<=900 or not 0<self.request_seconds<=45
                 or not 0<self.solver_seconds<=10 or not 0<=self.quality_ops<=64
-                or not 0<self.quality_seconds<=120 or not 0<=self.causal_samples<=3):
+                or not 0<self.quality_seconds<=120 or not 0<=self.causal_samples<=3
+                or not isinstance(self.last_chance, bool)):
             raise ValueError("configuration outside supported bounds")
 
 
@@ -95,9 +97,13 @@ def commit(board, agents, proposal, cancelled):
 
 class Runtime:
     def __init__(self, problem, agents, *, config=Config(), mode="fresh", models=None, router=None,
-                 run_id=None, protected=(), checkpoint=None, write=lambda _:None, stop=lambda:None):
+                 run_id=None, protected=(), checkpoint=None, write=lambda _:None, stop=lambda:None,
+                 excluded_events=(), initial_assignments=None, initial_operations=0, initial_calls=0, initial_elapsed=0.0):
         self.p=problem
         self.protected=frozenset(protected)
+        self.excluded=frozenset(excluded_events)
+        if not self.excluded<=set(problem.facts) or self.excluded&(problem.locks.keys()|self.protected):
+            raise ValueError("invalid excluded events")
         if mode not in {"fresh","replan"} or (mode=="fresh" and problem.locks) or (mode=="replan" and problem.existing is None):
             raise ValueError("unsupported mode for dataset")
         if set(agents)!=set(problem.by_owner) or fixed_conflicts(problem,problem.locks):
@@ -107,7 +113,17 @@ class Runtime:
         self.domains=Domains(problem)
         self.indexes=dependencies(problem)
         self.limits=RecoveryLimits(native=config.operations)
-        self.board=Board(problem,tuple(problem.locks.values()),protected=self.protected)
+        if initial_assignments is not None:
+            initial=tuple(initial_assignments)
+            if any(a.event_id in self.excluded for a in initial):
+                raise ValueError("excluded event present in initial assignments")
+            for eid,locked in problem.locks.items():
+                if not any(a==locked for a in initial):
+                    raise ValueError("immutable lock missing from initial assignments")
+        else:
+            initial=tuple(problem.locks.values())
+        self.initial_assignments=initial
+        self.board=Board(problem,initial,protected=self.protected)
         self.stop,self.write=stop,write
         self.started=monotonic()
         policy=[]
@@ -115,8 +131,12 @@ class Runtime:
             entry=asdict(agent.policy)
             entry["veto"]=sorted(entry["veto"])
             policy.append((actor,entry))
-        self.binding=digest({"dataset":problem.snapshot.fingerprint,"mode":mode,"policy":policy,"protected":sorted(protected),
-            "config":asdict(config),"models":{a:asdict(m) for a,m in self.models.items()},"runtime":POLICY})
+        binding_data={"dataset":problem.snapshot.fingerprint,"mode":mode,"policy":policy,"protected":sorted(protected),
+            "config":asdict(config),"models":{a:asdict(m) for a,m in self.models.items()},"runtime":POLICY}
+        if self.excluded or initial_assignments is not None:
+            binding_data["excluded"]=sorted(self.excluded)
+            binding_data["initial_hash"]=fingerprint(initial)
+        self.binding=digest(binding_data)
         self.run_id=run_id
         if checkpoint:
             if checkpoint["binding"]!=self.binding or checkpoint["run_id"]!=run_id:
@@ -126,26 +146,29 @@ class Runtime:
             restore_board(self.board,self.s["history"],agents)
             if self.s["inflight"]:
                 item=self.s["inflight"]
-                if item.get("line"):
+                if item.get("line") and item.get("stage")!="LAST_CHANCE_SEARCH":
                     self.s["lines"][item["line"]]["failures"]+=1
                 if item.get("case_probe") or item.get("panel_role"):
                     from .casework import interrupted
                     interrupted(self,item)
-                if item.get("probe_key"):
+                if item.get("probe_key") and item["probe_key"] in self.s.get("probe_history",{}):
                     self.s["probe_history"][item["probe_key"]]["status"]="INTERRUPTED"
                 self.s["inflight"]=None
                 self.event("INTERRUPTED_OPERATION",source="HOST",reservation=item["stage"],status="INTERRUPTED")
         else:
+            assigned_initial={a.event_id for a in initial}
             lines={}
             for actor in order_actors(problem,self.domains,config.owner_order,config.seed):
-                missing=sorted(set(problem.by_owner[actor])-problem.locks.keys())
+                missing=sorted(set(problem.by_owner[actor])-problem.locks.keys()-self.excluded-assigned_initial)
                 for start in range(0,len(missing),config.batch):
                     target=missing[start:start+config.batch]
                     ident=digest([problem.snapshot.fingerprint,actor,target])[:20]
                     lines[ident]={"actor":actor,"targets":target,"failures":0,"seen":[]}
             self.s={"binding":self.binding,"run_id":run_id,"queue":list(lines),"lines":lines,"strategies":{},
-                "events":[],"history":[],"eligible":[],"operations":0,"calls":0,"inflight":None,"elapsed":0., "sampled":0,"causal":[],
-                "no_work":sum(not(set(v)-problem.locks.keys()) for v in problem.by_owner.values())}
+                "events":[],"history":[],"eligible":[],"operations":int(initial_operations),"calls":int(initial_calls),
+                "inflight":None,"elapsed":float(initial_elapsed),"sampled":0,"causal":[],
+                "excluded_events":sorted(self.excluded),"last_chance_seen":[],
+                "no_work":sum(not(set(v)-problem.locks.keys()-self.excluded-assigned_initial) for v in problem.by_owner.values())}
         self.base_elapsed=float(self.s["elapsed"])
         self.deadline=self.started+max(0,config.seconds-self.base_elapsed)
 
@@ -164,7 +187,218 @@ class Runtime:
             "OPERATION_LIMIT" if self.s["operations"]>=self.config.operations else None)
 
     def missing(self,line):
-        return tuple(sorted(set(line["targets"])-{a.event_id for a in self.board.state}))
+        return tuple(sorted(set(line["targets"])-self.excluded-{a.event_id for a in self.board.state}))
+
+    def _all_missing(self):
+        return [(ident, e) for ident, line in self.s["lines"].items() for e in self.missing(line)]
+
+    def _last_chance_reserve(self):
+        if not self.config.last_chance or self.config.operations < 24:
+            return 0
+        return min(12, max(4, self.config.operations // 6))
+
+    def _late_periods(self):
+        periods=self.p.chronology
+        if len(periods)<2:
+            return frozenset()
+        return frozenset(p.period for p in periods[(len(periods)+1)//2:])
+
+    def _preference_deviations(self, before_map, after_assignments, actor):
+        changed=[a for a in after_assignments if before_map.get(a.event_id)!=a]
+        late=self._late_periods()
+        chose_early=self.s["strategies"].get(actor,{}).get("choice")=="EARLY"
+        outside_teacher=[]
+        outside_early=[]
+        relocated=[]
+        for a in sorted(changed,key=lambda item:item.event_id):
+            teacher=self.p.entities["teachers"][self.p.facts[a.event_id].course.teacher_id]
+            if teacher.preferred_periods and a.period not in teacher.preferred_periods:
+                outside_teacher.append(a.event_id)
+            if chose_early and a.period in late:
+                outside_early.append(a.event_id)
+            if a.event_id in before_map:
+                relocated.append(a.event_id)
+        return {
+            "outside_teacher_preferred":outside_teacher,
+            "outside_early_slots":outside_early,
+            "relocated_events":relocated,
+        }
+
+    def _last_chance_allowed(self, scope, actor):
+        changed=set(scope)
+        owners={self.p.facts[e].course.owner_agent_id for e in scope}
+        if (not changed or len(changed)>12 or actor not in owners or len(owners)>3
+                or changed&(self.p.locks.keys()|self.protected|self.excluded)):
+            return False
+        if len(owners)>1 and changed.intersection(getattr(self,"peer_preferences",{})):
+            return False
+        return all(e in self.agents[self.p.facts[e].course.owner_agent_id].scope_consent(scope,self.board) for e in scope)
+
+    def _last_chance_probe(self, ident, scope, *, phase):
+        if self.guard():
+            return "BOUND"
+        line=self.s["lines"][ident]
+        actor=line["actor"]
+        scope=tuple(sorted(scope))
+        base=self.board.state
+        base_hash=fingerprint(base)
+        terms=Terms(objective="MIN_DISRUPTION")
+        key=scope_key(base_hash,scope,terms)
+        seen=self.s.setdefault("last_chance_seen",[])
+        prior=self.s.setdefault("probe_history",{})
+        # Reuse verified identical or already-proven-infeasible search on the same board/scope.
+        if key in seen or key in prior:
+            return "DUPLICATE_REQUEST"
+        if any(row.get("status")=="INFEASIBLE" and row.get("board_hash")==base_hash
+               and set(row.get("scope",()))==set(scope) and not row.get("avoid")
+               for row in prior.values()):
+            seen.append(key)
+            return "DUPLICATE_REQUEST"
+        if not self._last_chance_allowed(scope,actor):
+            return "SCOPE_DENIED"
+        seen.append(key)
+        self.s["operations"]+=1
+        attempt={"status":"RESERVED","revision":self.board.revision,"board_hash":base_hash,
+                 "scope":list(scope),"avoid":[],"solver_limit":self.options.seconds,"native":None,
+                 "objective":terms.objective,"phase":phase,"stage":"LAST_CHANCE_SEARCH"}
+        prior[key]=attempt
+        self.s["inflight"]={"stage":"LAST_CHANCE_SEARCH","line":ident,"probe_key":key,"seconds":self.options.seconds}
+        self.save()
+        before_map={a.event_id:a for a in base}
+        r=solve_scope(self.p,scope,(a for a in base if a.event_id not in scope),options=self.options,
+            terms=terms,reference=base,domains=self.domains,deadline=self.deadline,cancelled=lambda:bool(self.stop()))
+        outcome,native,metrics=r.status,r.metrics.get("native_calls",0),r.metrics
+        deviations={"outside_teacher_preferred":[],"outside_early_slots":[],"relocated_events":[]}
+        newly_assigned=0
+        if r.assignments:
+            checked=validate_schedule(self.p,r.assignments,partial=True)
+            new_keys={a.event_id for a in r.assignments}
+            if checked.violations or (before_map.keys()-new_keys):
+                outcome="INDEPENDENT_REJECTION"
+            elif len(r.assignments)>len(base):
+                outcome=commit(self.board,self.agents,self.board.offer(actor,scope,r.assignments),
+                               lambda:bool(self.stop()) or monotonic()>=self.deadline)
+                if outcome=="COMMITTED":
+                    newly_assigned=len(self.board.state)-len(base)
+                    deviations=self._preference_deviations(before_map,self.board.state,actor)
+            else:
+                outcome="NO_PROGRESS"
+        attempt.update(status=outcome,solver_status=r.status,native=native,elapsed_seconds=metrics.get("wall_s"),
+                       preference_deviations=deviations,newly_assigned=newly_assigned)
+        self.s["inflight"]=None
+        self.event("LAST_CHANCE_SEARCH",source="DETERMINISTIC",actor=actor,lineage=ident,
+            phase=phase,status=outcome,solver_status=r.status,native=native,scope_size=len(scope),
+            newly_assigned=newly_assigned,preference_deviations=deviations,
+            relocated_events=deviations["relocated_events"],
+            solver_metrics={k:metrics[k] for k in ("native_s","build_s","wall_s") if k in metrics},
+            consumed=False,before_count=len(base),
+            offer=self.board.history[-1]["offer"] if outcome=="COMMITTED" else None)
+        self.save()
+        return outcome
+
+    def _room_blockers_for(self, event):
+        """Find movable assigned events occupying eligible rooms in slots where participants are free."""
+        dom=self.domains.get(event)
+        fact=self.p.facts[event]
+        placed={a.event_id:a for a in self.board.state}
+        by_cell={(a.room_id,a.day,a.period):a.event_id for a in self.board.state}
+        by_person=self.indexes[0][event]
+        person_slots={placed[o].key for o in by_person if o in placed}
+        section_days=({placed[o].day for o in self.indexes[2][fact.section.section_id] if o in placed}
+                      if fact.course.distinct_days else set())
+        forbidden=self.p.locks.keys()|self.protected|self.excluded|{event}
+        by_slot={}
+        for a in dom:
+            by_slot.setdefault(a.key,[]).append(a.room_id)
+        blockers=[]
+        seen=set()
+        for slot,room_ids in sorted(by_slot.items()):
+            day,_=slot
+            if slot in person_slots or day in section_days:
+                continue
+            for room_id in room_ids:
+                occ=by_cell.get((room_id,slot[0],slot[1]))
+                if occ and occ not in forbidden and occ not in seen:
+                    seen.add(occ)
+                    blockers.append(occ)
+        blockers.sort(key=lambda e:(len(self.p.facts[e].students),-len(self.domains.get(e)),e))
+        return blockers
+
+    def last_chance_search(self):
+        """Bounded automatic search across full hard-legal domains before HUMAN_HANDOFF."""
+        if not self.config.last_chance or self.guard():
+            return
+        # Pass 1: Direct free-slot placement on fixed board (ignoring soft preferences & EARLY narrowing).
+        while not self.guard():
+            missing_pairs=self._all_missing()
+            if not missing_pairs:
+                return
+            progressed=False
+            # First attempt coupled distinct-day sections together so multi-event sections coordinate days cleanly.
+            by_section={}
+            for ident,e in missing_pairs:
+                fact=self.p.facts[e]
+                if fact.course.distinct_days:
+                    by_section.setdefault((ident,fact.section.section_id),[]).append(e)
+            candidates=[]
+            for (ident,_),evs in sorted(by_section.items()):
+                if len(evs)>1:
+                    candidates.append((ident,tuple(sorted(evs))))
+            for ident,e in sorted(missing_pairs,key=lambda item:(len(self.domains.get(item[1])),item[1])):
+                candidates.append((ident,(e,)))
+            for ident,scope in candidates:
+                if self.guard():
+                    return
+                if not set(scope)<=set(self.missing(self.s["lines"][ident])):
+                    continue
+                outcome=self._last_chance_probe(ident,scope,phase="FREE_SLOT")
+                if outcome=="COMMITTED":
+                    progressed=True
+                elif outcome in STOP:
+                    return
+            if not progressed:
+                break
+        # Pass 2: Bounded conflict-closure search (targeted room blockers + dependency closures).
+        closure_probes=0
+        max_closure_probes=12
+        while not self.guard() and closure_probes<max_closure_probes:
+            missing_pairs=self._all_missing()
+            if not missing_pairs:
+                return
+            progressed=False
+            for ident,event in sorted(missing_pairs,key=lambda item:(len(self.domains.get(item[1])),item[1])):
+                if self.guard() or closure_probes>=max_closure_probes:
+                    return
+                if event not in self.missing(self.s["lines"][ident]):
+                    continue
+                actor=self.s["lines"][ident]["actor"]
+                room_blockers=self._room_blockers_for(event)
+                scopes=[(event,b) for b in room_blockers[:6]]
+                for rec_scope,_ in recovery_scopes(self,{event},self.indexes):
+                    scopes.append(tuple(sorted(rec_scope)))
+                # Add one bounded combined closure of event + top room blockers if within limits.
+                if len(room_blockers)>=2:
+                    scopes.append(tuple(sorted((event,*room_blockers[:3]))))
+                tried_here=set()
+                for scope in scopes:
+                    if self.guard() or closure_probes>=max_closure_probes:
+                        return
+                    scope=tuple(sorted(scope))
+                    if scope in tried_here or not self._last_chance_allowed(scope,actor):
+                        continue
+                    tried_here.add(scope)
+                    outcome=self._last_chance_probe(ident,scope,phase="CONFLICT_CLOSURE")
+                    if outcome!="DUPLICATE_REQUEST":
+                        closure_probes+=1
+                    if outcome=="COMMITTED":
+                        progressed=True
+                        break
+                    if outcome in STOP:
+                        return
+                if progressed:
+                    break
+            if not progressed:
+                break
 
     def infer(self,actor,stage, choices, packet, prompt, *, deadline=None):
         model=self.models.get(stage) or self.models.get(actor) or self.models.get("default")
@@ -292,6 +526,7 @@ class Runtime:
     def run(self):
         q=deque(self.s["queue"])
         postponed=[]
+        reserve=self._last_chance_reserve()
         while q and not self.guard():
             ident=q.popleft()
             line=self.s["lines"][ident]
@@ -308,14 +543,17 @@ class Runtime:
                 status=self.probe(ident,focus,Terms(avoid_slots=narrowed,objective="FEASIBILITY"),d,stage="OWNER_SOLVE") if allowed else "BLOCKED_PROVIDER"
                 if status not in {"COMMITTED","BOUND","BLOCKED_PROVIDER"}|DENIED|STOP and self.config.fallback:
                     rescue={"source":"FALLBACK","choice":"OPEN"}
-                    if narrowed:
+                    if narrowed and self.config.operations-self.s["operations"]>reserve:
                         status=self.probe(ident,focus,Terms(objective="FEASIBILITY"),rescue,stage="OWNER_RELAX_SEARCH")
                     if status not in {"COMMITTED","BOUND"}|DENIED|STOP:
                         for scope,_ in recovery_scopes(self,set(focus),self.indexes):
+                            if self.config.operations-self.s["operations"]<=reserve:
+                                break
                             status=self.probe(ident,scope,Terms(objective="FEASIBILITY"),rescue,stage="COALITION")
                             if status in {"COMMITTED","BOUND"}|DENIED|STOP:
                                 break
-                    if status not in {"COMMITTED","BOUND"}|DENIED|STOP and len(focus)>1:
+                    if (status not in {"COMMITTED","BOUND"}|DENIED|STOP and len(focus)>1
+                            and self.config.operations-self.s["operations"]>reserve):
                         status=self.probe(ident,focus[:1],Terms(objective="FEASIBILITY"),rescue,stage="PARTIAL_SCOPE")
             if status=="COMMITTED" and self.missing(line):
                 q.append(ident)
@@ -329,12 +567,25 @@ class Runtime:
             # Resume recomputes missing items from the committed board.
             self.s["queue"]=[*q,*postponed]
             self.save()
-        check=validate_schedule(self.p,self.board.state)
-        reason=self.stop() or ("FEASIBLE" if check.valid else (self.guard() or "HUMAN_HANDOFF"))
+        if self.config.last_chance and self.config.fallback and not self.stop() and self._all_missing() and not self.guard():
+            self.last_chance_search()
+            self.s["queue"]=[ident for ident in self.s["queue"] if self.missing(self.s["lines"][ident])]
+            self.save()
+        full_check=validate_schedule(self.p,self.board.state)
+        if self.excluded:
+            scoped_check=validate_schedule(self.p,self.board.state,partial=True)
+            active_missing=tuple(sorted(set(scoped_check.missing)-self.excluded))
+            scoped_valid=not scoped_check.violations and not active_missing
+            reason=self.stop() or ("SCOPED_FEASIBLE" if scoped_valid else (self.guard() or "HUMAN_HANDOFF"))
+        else:
+            scoped_valid=full_check.valid
+            active_missing=full_check.missing
+            reason=self.stop() or ("FEASIBLE" if full_check.valid else (self.guard() or "HUMAN_HANDOFF"))
         cases=[{"lineage":k,"actor":v["actor"],"unassigned":self.missing(v),"failed_attempts":v["failures"],
                 "remaining_attempts":max(0,5-v["failures"]),"legal_actions":["DEFER","ABORT"]}
                for k,v in self.s["lines"].items() if self.missing(v)]
         self.event("FEASIBILITY_END",source="HOST",status=reason)
         self.save()
-        return {"status":reason,"valid":check.valid,"complete":check.complete,"cases":cases}
+        return {"status":reason,"valid":full_check.valid,"complete":full_check.complete,
+                "scoped_valid":scoped_valid,"active_missing":active_missing,"cases":cases}
 
